@@ -197,8 +197,6 @@ app.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   navigator.vibrate?.(25);
   if (tap.dataset.act === "stop") {
-    // Un doble toque accidental al empezar no debe contar como "parar".
-    if (tapStartedAt != null && performance.now() - tapStartedAt < 250) return;
     // El celular mide el intervalo entre sus dos toques con un reloj monótono (sin red).
     const elapsedMs = tapStartedAt == null ? undefined : Math.round(performance.now() - tapStartedAt);
     tapStartedAt = null;
@@ -230,11 +228,18 @@ app.addEventListener("click", async (e) => {
     case "decimals": return send({ type: "configure", ...view.settings, decimalTargets: !view.settings.decimalTargets });
     case "step": {
       const s = { ...view.settings };
-      // Con centésimas se avanza de medio en medio; sin ellas, de segundo en segundo.
-      const step = s.decimalTargets ? 0.5 : 1;
-      let value = s[el.dataset.key] + Number(el.dataset.d) * (el.dataset.key === "turnsPerPlayer" ? 1 : step);
-      if (el.dataset.key !== "turnsPerPlayer" && !s.decimalTargets) value = Math.round(value);
-      s[el.dataset.key] = Math.max(el.dataset.key === "turnsPerPlayer" ? 1 : 0.5, value);
+      const key = el.dataset.key;
+      const dir = Number(el.dataset.d);
+      const current = s[key];
+      if (key === "turnsPerPlayer") {
+        s[key] = Math.max(1, current + dir);
+      } else if (!s.decimalTargets) {
+        s[key] = Math.max(1, Math.round(current) + dir); // sin centésimas: segundos enteros
+      } else {
+        // Con centésimas: de 0.1 en 0.1 por debajo de 1 s y de 0.5 en 0.5 por encima.
+        const step = dir < 0 ? (current <= 1 ? 0.1 : 0.5) : current < 1 ? 0.1 : 0.5;
+        s[key] = Math.max(0.1, Math.round((current + dir * step) * 10) / 10);
+      }
       if (s.minTargetSeconds > s.maxTargetSeconds) {
         if (el.dataset.key === "minTargetSeconds") s.maxTargetSeconds = s.minTargetSeconds;
         else s.minTargetSeconds = s.maxTargetSeconds;

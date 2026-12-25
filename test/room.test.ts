@@ -72,6 +72,15 @@ describe("Room", () => {
     expect(room.ranking()[0]?.id).toBe("ana");
   });
 
+  it("un objetivo de 0.24 s se puede jugar: empezar y parar muy juntos", () => {
+    const room = newRoom();
+    room.startGame("ana", { nextTargetMs: () => 240 });
+    room.startTimer("ana", 0);
+    const outcome = room.stopTimer("ana", 250, scoring);
+    expect(outcome).toMatchObject({ kind: "played", errorMs: 10 });
+    expect(outcome.points).toBeGreaterThan(1000);
+  });
+
   it("corta el turno si se pasa del límite", () => {
     const room = newRoom();
     room.startGame("ana", fixed4s);
@@ -216,9 +225,10 @@ describe("jugadores sin celular", () => {
 });
 
 describe("GameSettings", () => {
-  it("acepta medios segundos desde 0.5 y rechaza otros", () => {
-    expect(GameSettings.create(1, 0.5, 2.5, true).minTargetSeconds).toBe(0.5);
-    expect(() => GameSettings.create(1, 0.3, 2)).toThrow(DomainError);
+  it("acepta décimas desde 0.1 y rechaza otros", () => {
+    expect(GameSettings.create(1, 0.2, 2.5, true).minTargetSeconds).toBe(0.2);
+    expect(() => GameSettings.create(1, 0.05, 2)).toThrow(DomainError);
+    expect(() => GameSettings.create(1, 0, 2)).toThrow(DomainError);
     expect(() => GameSettings.create(1, 3, 2)).toThrow(DomainError);
   });
 });

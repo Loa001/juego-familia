@@ -16,6 +16,7 @@ export type BetSide = "short" | "over";
 /** Un turno: un jugador intenta detener el reloj en `targetMs`. */
 export class Round {
   static readonly TIME_LIMIT_FACTOR = 3;
+  static readonly MIN_TIME_LIMIT_MS = 3000;
   /** Cuánto puede diferir lo medido por el celular de lo medido por el servidor (red). */
   static readonly CLIENT_TOLERANCE_MS = 600;
 
@@ -57,7 +58,8 @@ export class Round {
     return this._bets;
   }
   get timeLimitMs(): number {
-    return this.targetMs * Round.TIME_LIMIT_FACTOR;
+    // Con objetivos muy cortos (0.24 s) se deja al menos un margen razonable.
+    return Math.max(this.targetMs * Round.TIME_LIMIT_FACTOR, Round.MIN_TIME_LIMIT_MS);
   }
   get status(): RoundStatus {
     if (this._outcome) return "done";

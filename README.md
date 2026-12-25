@@ -12,13 +12,13 @@ Juego multijugador en salas. Un jugador recibe un objetivo (ej. **4 segundos**),
 - **Apuestas 🎲:** antes de cada turno, los espectadores apuestan si el jugador *se pasa* o *se queda corto*; quien acierta suma +150. Se cierran al arrancar el reloj.
 - **Salir:** el botón *Salir* te da de baja. Si eres el anfitrión, el cargo pasa a otra persona. Si vuelves con el mismo código y nombre, recuperas tu lugar y tus puntos.
 - **Saltar turno:** el anfitrión puede saltar un turno atascado.
-- La pantalla del celular se mantiene encendida durante la partida y se ignora un doble toque accidental al empezar.
+- La pantalla del celular se mantiene encendida durante la partida.
 
 ### Dos formas de jugar
 - **Cada quien en su celular:** a tu turno tocas el botón en el tuyo.
 - **Un celular con el botón:** el anfitrión elige un celular en la sala; ese celular tiene el botón en todos los turnos. Quien juega se acerca, toca para empezar y vuelve a tocar para parar; los puntos van a quien juega. Los demás ven el reloj en vivo.
 - **Solo dos celulares:** el anfitrión añade por nombre a quienes no tienen celular (🧍 *sin celular*) y asigna el botón a un segundo celular. Todos juegan acercándose a ese celular; el del anfitrión muestra el reloj en vivo.
-- **Centésimas:** con el interruptor activado los objetivos son como 0.81 s o 4.37 s (desde 0.5 s).
+- **Centésimas:** con el interruptor activado los objetivos son como 0.81 s o 4.37 s (desde 0.1 s).
 
 ## Arquitectura (DDD + SOLID)
 ```
