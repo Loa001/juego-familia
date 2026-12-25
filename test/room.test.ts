@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { Player } from "../src/domain/room/Player.js";
+import { PlayerName } from "../src/domain/room/PlayerName.js";
+import { Room } from "../src/domain/room/Room.js";
+import { RoomCode } from "../src/domain/room/RoomCode.js";
+import { AccuracyScoring } from "../src/domain/room/ScoringStrategy.js";
+import { GameSettings } from "../src/domain/room/GameSettings.js";
+import type { TargetPolicy } from "../src/domain/room/TargetPolicy.js";
+import { DomainError } from "../src/domain/shared/DomainError.js";
+
+const fixed4s: TargetPolicy = { nextTargetMs: () => 4000 };
+const scoring = new AccuracyScoring();
+const player = (id: string) => new Player(id, `t-${id}`, PlayerName.from(id));
+
+function newRoom(turns = 1) {
+  const room = Room.create(RoomCode.from("ABCD"), player("ana"), GameSettings.create(turns, 3, 10));
+  room.join(player("beto"));
+  return room;
+}
+
+describe("RoomCode", () => {
+  it("normaliza y valida", () => {
+    expect(RoomCode.from(" abcd ").value).toBe("ABCD");
+    expect(() => RoomCode.from("ABC")).toThrow(DomainError);
+    expect(() => RoomCode.from("ABCO")).toThrow(DomainError);
+  });
+});
+
+describe("AccuracyScoring", () => {
+  it("premia la precisión", () => {
+    expect(scoring.score(4000, 4000)).toBe(1250);
+    expect(scoring.score(4000, 4200)).toBe(900);
+    expect(scoring.score(4000, 7000)).toBe(0);
+  });
+});
+
+describe("Room", () => {
+  it("exige 2 jugadores y anfitrión para empezar", () => {
+    const solo = Room.create(RoomCode.from("ABCD"), player("ana"));
+    expect(() => solo.startGame("ana", fixed4s)).toThrow(/al menos 2/);
+    const room = newRoom();
+    expect(() => room.startGame("beto", fixed4s)).toThrow(/anfitrión/);
+  });
+
+  it("juega un turno completo y suma puntos al jugador", () => {
+    const room = newRoom();
+    room.startGame("ana", fixed4s);
+    expect(room.phase).toBe("ready");
+    expect(room.round?.runnerId).toBe("ana");
+
+    expect(() => room.startTimer("beto", 0)).toThrow(/No es tu turno/);
+    room.startTimer("ana", 1000);
+    expect(room.phase).toBe("running");
+    const outcome = room.stopTimer("ana", 5100, scoring);
+
+    expect(outcome).toMatchObject({ kind: "played", elapsedMs: 4100, errorMs: 100 });
+    expect(room.findPlayer("ana")?.points).toBe(950);
+    expect(room.phase).toBe("result");
+  });
+
+  it("rota los turnos y termina la partida", () => {
+    const room = newRoom(1);
+    room.startGame("ana", fixed4s);
+    room.startTimer("ana", 0);
+    room.stopTimer("ana", 4000, scoring);
+    room.advance("ana", fixed4s);
+    expect(room.round?.runnerId).toBe("beto");
+    room.startTimer("beto", 0);
+    room.stopTimer("beto", 3000, scoring);
+    room.advance("ana", fixed4s);
+    expect(room.phase).toBe("finished");
+    expect(room.ranking()[0]?.id).toBe("ana");
+  });
+
+  it("corta el turno si se pasa del límite", () => {
+    const room = newRoom();
+    room.startGame("ana", fixed4s);
+    room.startTimer("ana", 0);
+    const outcome = room.forceStop(99_000, scoring);
+    expect(outcome).toMatchObject({ kind: "timeout", points: 0 });
+  });
+
+  it("salta el turno si el jugador se desconecta y traspasa el anfitrión", () => {
+    const room = newRoom();
+    room.startGame("ana", fixed4s);
+    room.disconnect("ana");
+    expect(room.round?.outcome?.kind).toBe("skipped");
+    expect(room.hostId).toBe("beto");
+  });
+
+  it("no permite repetir nombres", () => {
+    const room = newRoom();
+    expect(() => room.join(player("Ana"))).toThrow(/mismo nombre|ese nombre/);
+  });
+});

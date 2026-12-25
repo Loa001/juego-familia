@@ -1,0 +1,80 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { TurnTimeouts } from "./application/TurnTimeouts.js";
+import { AdvanceTurn } from "./application/usecases/AdvanceTurn.js";
+import { BackToLobby } from "./application/usecases/BackToLobby.js";
+import { ConfigureRoom } from "./application/usecases/ConfigureRoom.js";
+import { CreateRoom } from "./application/usecases/CreateRoom.js";
+import { JoinRoom } from "./application/usecases/JoinRoom.js";
+import { LeaveRoom } from "./application/usecases/LeaveRoom.js";
+import { SendReaction } from "./application/usecases/SendReaction.js";
+import { StartGame } from "./application/usecases/StartGame.js";
+import { StartTimer } from "./application/usecases/StartTimer.js";
+import { StopTimer } from "./application/usecases/StopTimer.js";
+import { RoomCode } from "./domain/room/RoomCode.js";
+import { AccuracyScoring } from "./domain/room/ScoringStrategy.js";
+import { InMemoryRoomRepository } from "./infrastructure/persistence/InMemoryRoomRepository.js";
+import {
+  RandomRoomCodeGenerator,
+  RandomTargetPolicy,
+  SystemClock,
+  TimerScheduler,
+  UuidGenerator,
+} from "./infrastructure/system/SystemAdapters.js";
+import { createStaticServer } from "./infrastructure/transport/StaticServer.js";
+import { WebSocketGateway } from "./infrastructure/transport/WebSocketGateway.js";
+
+// ── Composition root: único lugar donde se eligen las implementaciones ──────
+const here = dirname(fileURLToPath(import.meta.url));
+const publicDir = join(here, "..", "public");
+const port = Number(process.env.PORT ?? 3000);
+
+const rooms = new InMemoryRoomRepository();
+const clock = new SystemClock();
+const ids = new UuidGenerator();
+const scheduler = new TimerScheduler();
+const targets = new RandomTargetPolicy();
+const scoring = new AccuracyScoring();
+const timeouts = new TurnTimeouts(scheduler);
+
+const server = createStaticServer(publicDir);
+
+// El gateway es a la vez quien emite eventos (RoomEvents) y quien ejecuta comandos.
+const gatewayRef: { current?: WebSocketGateway } = {};
+const events = {
+  roomChanged: (code: RoomCode) => gatewayRef.current?.roomChanged(code),
+  reactionSent: (code: RoomCode, from: string, emoji: string) =>
+    gatewayRef.current?.reactionSent(code, from, emoji),
+};
+
+const createRoom = new CreateRoom(rooms, new RandomRoomCodeGenerator(), ids, events);
+const joinRoom = new JoinRoom(rooms, ids, events);
+const leaveRoom = new LeaveRoom(rooms, timeouts, scheduler, events);
+const configure = new ConfigureRoom(rooms, events);
+const startGame = new StartGame(rooms, targets, events);
+const startTimer = new StartTimer(rooms, clock, scoring, timeouts, events);
+const stopTimer = new StopTimer(rooms, clock, scoring, timeouts, events);
+const advance = new AdvanceTurn(rooms, targets, events);
+const backToLobby = new BackToLobby(rooms, events);
+const react = new SendReaction(rooms, clock, events);
+
+gatewayRef.current = new WebSocketGateway(
+  {
+    createRoom: (i) => createRoom.execute(i),
+    joinRoom: (i) => joinRoom.execute(i),
+    leaveRoom: (i) => leaveRoom.execute(i),
+    configure: (i) => configure.execute(i),
+    startGame: (i) => startGame.execute(i),
+    startTimer: (i) => startTimer.execute(i),
+    stopTimer: (i) => stopTimer.execute(i),
+    advance: (i) => advance.execute(i),
+    backToLobby: (i) => backToLobby.execute(i),
+    react: (i) => react.execute(i),
+  },
+  rooms,
+  clock,
+  (raw) => RoomCode.from(raw),
+);
+gatewayRef.current.attach(server);
+
+server.listen(port, () => console.log(`🎮 Juego Familia escuchando en http://localhost:${port}`));

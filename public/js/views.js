@@ -1,0 +1,190 @@
+import { colorFor, esc, initial, seconds } from "./util.js";
+
+const EMOJIS = ["😂", "😱", "🔥", "👀", "🐢", "⚡", "🤡", "👏"];
+
+const playerRow = (p, v, extra = "") => `
+  <li class="player ${p.id === v.you ? "me" : ""} ${p.connected ? "" : "off"}">
+    <span class="avatar" style="background:${colorFor(p.id)}">${esc(initial(p.name))}</span>
+    <span class="name">${esc(p.name)}</span>
+    ${p.id === v.hostId ? '<span class="tag">anfitrión</span>' : ""}
+    ${extra}
+  </li>`;
+
+export function home({ prefillCode = "", name = "" }) {
+  return `
+  <section class="screen">
+    <div class="logo">
+      <div class="big">⏱️</div>
+      <h1>Para el Cronómetro</h1>
+      <p class="sub">Cuenta los segundos en tu cabeza… sin mirar el reloj.</p>
+    </div>
+    <div class="card stack">
+      <input type="text" id="name" placeholder="Tu nombre" maxlength="14" autocomplete="off" value="${esc(name)}" />
+      ${
+        prefillCode
+          ? ""
+          : `<button class="btn" data-act="create">Crear sala</button><div class="divider">— o entra a una —</div>`
+      }
+      <input type="text" id="code" class="code" placeholder="CÓDIGO" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(prefillCode)}" />
+      <button class="btn ${prefillCode ? "" : "ghost"}" data-act="join">Entrar a la sala</button>
+    </div>
+  </section>`;
+}
+
+export function lobby(v) {
+  const isHost = v.you === v.hostId;
+  const s = v.settings;
+  const stepper = (key, val, label) => `
+    <div class="row"><span>${label}</span>
+      <div class="stepper">
+        <button data-act="step" data-key="${key}" data-d="-1" ${isHost ? "" : "disabled"}>−</button>
+        <b>${val}</b>
+        <button data-act="step" data-key="${key}" data-d="1" ${isHost ? "" : "disabled"}>+</button>
+      </div></div>`;
+  const enough = v.players.filter((p) => p.connected).length >= 2;
+  return `
+  <section class="screen">
+    <div class="card codebox">
+      <div class="label">Código de la sala</div>
+      <div class="code">${esc(v.code)}</div>
+      <button class="btn ghost" data-act="share">📲 Invitar a la familia</button>
+    </div>
+    <div class="card stack">
+      <h2>Jugadores (${v.players.length})</h2>
+      <ul class="players">${v.players.map((p) => playerRow(p, v)).join("")}</ul>
+    </div>
+    <div class="card settings">
+      <h2>Reglas</h2>
+      ${stepper("turnsPerPlayer", s.turnsPerPlayer, "Turnos por jugador")}
+      ${stepper("minTargetSeconds", s.minTargetSeconds, "Mínimo (segundos)")}
+      ${stepper("maxTargetSeconds", s.maxTargetSeconds, "Máximo (segundos)")}
+    </div>
+    ${
+      isHost
+        ? `<button class="btn" data-act="start" ${enough ? "" : "disabled"}>${enough ? "¡Empezar!" : "Esperando a más jugadores…"}</button>`
+        : `<p class="sub">Esperando a que el anfitrión empiece…</p>`
+    }
+  </section>`;
+}
+
+const progress = (v) =>
+  `<div class="progress">${Array.from({ length: v.round.total }, (_, i) =>
+    `<i class="${i + 1 < v.round.number ? "done" : i + 1 === v.round.number ? "now" : ""}"></i>`).join("")}</div>`;
+
+const nameOf = (v, id) => v.players.find((p) => p.id === id)?.name ?? "?";
+
+export function runnerTurn(v) {
+  const r = v.round;
+  const running = r.status === "running";
+  return `
+  <section class="screen">
+    ${progress(v)}
+    <div class="turn">
+      <div class="who">¡Es tu turno! Cuenta hasta…</div>
+      <div class="target">${seconds(r.targetMs, 0)}<small>seg</small></div>
+    </div>
+    <div class="tap-zone">
+      <button class="tap ${running ? "go" : ""}" id="tap" data-act="${running ? "stop" : "begin"}">
+        ${running ? `¡YA!<small>toca cuando creas que llegaste</small>` : `EMPEZAR<small>toca y empieza a contar</small>`}
+      </button>
+    </div>
+    <p class="hint">${running ? "🙈 Tú no ves el reloj. Todos los demás sí…" : "Cuando pienses que pasaron los segundos, toca otra vez."}</p>
+  </section>`;
+}
+
+export function spectatorTurn(v) {
+  const r = v.round;
+  const running = r.status === "running";
+  const youRun = nameOf(v, r.runnerId);
+  return `
+  <section class="screen">
+    ${progress(v)}
+    <div class="turn">
+      <div class="who">${esc(youRun)} tiene que parar en…</div>
+      <div class="target">${seconds(r.targetMs, 0)}<small>seg</small></div>
+    </div>
+    <div class="card stack">
+      <div class="clock" id="clock">${running ? "0.00" : "—"}</div>
+      <div class="meter"><div class="fill" id="fill"></div><div class="mark" id="mark" style="left:${(100 / 1.5).toFixed(2)}%"></div></div>
+      <p class="hint">${running ? `${esc(youRun)} está contando a ciegas 😈` : `Esperando a que ${esc(youRun)} toque…`}</p>
+    </div>
+    <div>
+      <p class="sub" style="margin-bottom:8px">Distráelo 😈</p>
+      <div class="reactions">${EMOJIS.map((e) => `<button data-act="react" data-emoji="${e}">${e}</button>`).join("")}</div>
+    </div>
+  </section>`;
+}
+
+function verdictFor(o) {
+  if (o.kind === "skipped") return { emoji: "👋", title: "Turno saltado", color: "" };
+  if (o.kind === "timeout") return { emoji: "😴", title: "¡Te dormiste!" };
+  const e = o.errorMs;
+  if (e <= 30) return { emoji: "🎯", title: "¡PERFECTO!" };
+  if (e <= 150) return { emoji: "🔥", title: "¡Increíble!" };
+  if (e <= 400) return { emoji: "😎", title: "¡Muy cerca!" };
+  if (e <= 1000) return { emoji: "🙂", title: "Nada mal" };
+  return { emoji: "🥴", title: "Uy… lejos" };
+}
+
+export function result(v) {
+  const r = v.round;
+  const o = r.outcome;
+  const isHost = v.you === v.hostId;
+  const verdict = verdictFor(o);
+  const last = r.number >= r.total;
+  const diff = o.elapsedMs == null ? null : o.elapsedMs - r.targetMs;
+  const ranked = [...v.players].sort((a, b) => b.points - a.points);
+  return `
+  <section class="screen">
+    ${progress(v)}
+    <div class="verdict">
+      <div class="emoji">${verdict.emoji}</div>
+      <div class="title">${verdict.title}</div>
+      <p class="sub">${esc(nameOf(v, r.runnerId))}${o.kind === "skipped" ? " se desconectó" : ""}</p>
+    </div>
+    ${
+      o.elapsedMs == null
+        ? ""
+        : `<div class="compare">
+        <div class="card"><div class="n">${seconds(r.targetMs, 2)}</div><div class="l">objetivo</div></div>
+        <div class="card"><div class="n">${seconds(o.elapsedMs, 2)}</div><div class="l">contó</div></div>
+      </div>
+      <div class="delta" style="color:${Math.abs(diff) <= 150 ? "var(--mint)" : "var(--amber)"}">${diff >= 0 ? "+" : "−"}${seconds(Math.abs(diff), 3)} s ${diff > 0 ? "(se pasó)" : diff < 0 ? "(se quedó corto)" : ""}</div>`
+    }
+    <div class="points">+${o.points}</div>
+    <div class="card stack"><ul class="players">${ranked
+      .map((p) => playerRow(p, v, `<span class="pts">${p.points}</span>`)).join("")}</ul></div>
+    ${
+      isHost
+        ? `<button class="btn" data-act="next">${last ? "Ver resultados 🏆" : "Siguiente turno"}</button>`
+        : `<p class="sub">Esperando al anfitrión…</p>`
+    }
+  </section>`;
+}
+
+export function finished(v) {
+  const isHost = v.you === v.hostId;
+  const ranked = [...v.players].sort((a, b) => b.points - a.points);
+  const [first, second, third] = ranked;
+  const slot = (p, medal) =>
+    p ? `<div class="slot"><div class="nm">${esc(p.name)}</div><div class="block">${medal}</div><div class="pts" style="color:var(--amber);font-weight:800">${p.points}</div></div>` : "";
+  const best = v.history
+    .filter((h) => h.outcome.errorMs != null)
+    .sort((a, b) => a.outcome.errorMs - b.outcome.errorMs)[0];
+  return `
+  <section class="screen">
+    <div class="verdict"><div class="emoji">🏆</div><div class="title">¡Ganó ${esc(first.name)}!</div></div>
+    <div class="podium">${slot(second, "🥈")}${slot(first, "🥇")}${slot(third, "🥉")}</div>
+    ${
+      best
+        ? `<div class="card"><p class="sub">🎯 Mejor intento: <b>${esc(nameOf(v, best.runnerId))}</b> con solo ${seconds(best.outcome.errorMs, 3)} s de error (objetivo ${seconds(best.targetMs, 0)} s)</p></div>`
+        : ""
+    }
+    <div class="card stack"><ul class="players">${ranked.map((p) => playerRow(p, v, `<span class="pts">${p.points}</span>`)).join("")}</ul></div>
+    ${
+      isHost
+        ? `<button class="btn" data-act="lobby">Jugar otra vez</button>`
+        : `<p class="sub">El anfitrión puede iniciar otra partida.</p>`
+    }
+  </section>`;
+}

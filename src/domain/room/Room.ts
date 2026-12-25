@@ -1,0 +1,219 @@
+import { DomainError } from "../shared/DomainError.js";
+import { GameSettings } from "./GameSettings.js";
+import type { Player } from "./Player.js";
+import { Round, type RoundOutcome } from "./Round.js";
+import type { RoomCode } from "./RoomCode.js";
+import type { ScoringStrategy } from "./ScoringStrategy.js";
+import type { TargetPolicy } from "./TargetPolicy.js";
+
+export type Phase = "lobby" | "ready" | "running" | "result" | "finished";
+
+export interface RoundRecord {
+  number: number;
+  runnerId: string;
+  targetMs: number;
+  outcome: RoundOutcome;
+}
+
+/** Aggregate root: toda mutación de la partida pasa por aquí. */
+export class Room {
+  static readonly MAX_PLAYERS = 12;
+  static readonly MIN_PLAYERS_TO_START = 2;
+
+  private _phase: Phase = "lobby";
+  private _players: Player[] = [];
+  private _hostId: string;
+  private _round: Round | null = null;
+  private _history: RoundRecord[] = [];
+  private _turnOrder: string[] = [];
+  private _turnIndex = -1;
+
+  private constructor(
+    readonly code: RoomCode,
+    host: Player,
+    private _settings: GameSettings,
+  ) {
+    this._players.push(host);
+    this._hostId = host.id;
+  }
+
+  static create(code: RoomCode, host: Player, settings = GameSettings.DEFAULT): Room {
+    return new Room(code, host, settings);
+  }
+
+  // ── Lectura ────────────────────────────────────────────────────────────────
+  get phase(): Phase {
+    return this._phase;
+  }
+  get players(): readonly Player[] {
+    return this._players;
+  }
+  get hostId(): string {
+    return this._hostId;
+  }
+  get round(): Round | null {
+    return this._round;
+  }
+  get history(): readonly RoundRecord[] {
+    return this._history;
+  }
+  get settings(): GameSettings {
+    return this._settings;
+  }
+  get totalRounds(): number {
+    return this._turnOrder.length;
+  }
+  get isEmpty(): boolean {
+    return this._players.every((p) => !p.connected);
+  }
+
+  findPlayer(id: string): Player | undefined {
+    return this._players.find((p) => p.id === id);
+  }
+
+  ranking(): Player[] {
+    return [...this._players].sort((a, b) => b.points - a.points);
+  }
+
+  // ── Jugadores ──────────────────────────────────────────────────────────────
+  join(player: Player): void {
+    if (this._players.length >= Room.MAX_PLAYERS)
+      throw new DomainError("ROOM_FULL", "La sala está llena.");
+    if (this._players.some((p) => p.name.value.toLowerCase() === player.name.value.toLowerCase()))
+      throw new DomainError("NAME_TAKEN", "Ya hay alguien con ese nombre en la sala.");
+    this._players.push(player);
+    if (this._phase !== "lobby" && this._phase !== "finished") {
+      for (let i = 0; i < this._settings.turnsPerPlayer; i++) this._turnOrder.push(player.id);
+    }
+  }
+
+  /** Devuelve al jugador si el token coincide (reconexión tras bloquear el celular, etc.). */
+  reconnect(playerId: string, token: string): Player {
+    const player = this.findPlayer(playerId);
+    if (!player || player.token !== token)
+      throw new DomainError("UNKNOWN_PLAYER", "No te encontramos en esta sala.");
+    player.connected = true;
+    return player;
+  }
+
+  disconnect(playerId: string): void {
+    const player = this.findPlayer(playerId);
+    if (!player) return;
+    player.connected = false;
+    // En la sala de espera quien se va deja de ocupar un lugar.
+    if (this._phase === "lobby") this._players = this._players.filter((p) => p.id !== playerId);
+
+    if (this._hostId === playerId) {
+      const next = this._players.find((p) => p.connected);
+      if (next) this._hostId = next.id;
+    }
+    const round = this._round;
+    if (round && round.runnerId === playerId && round.status !== "done") {
+      this.finishRound(round.skip());
+    }
+  }
+
+  // ── Partida ────────────────────────────────────────────────────────────────
+  configure(byId: string, settings: GameSettings): void {
+    this.assertHost(byId);
+    if (this._phase !== "lobby")
+      throw new DomainError("BAD_STATE", "Solo se puede configurar en la sala de espera.");
+    this._settings = settings;
+  }
+
+  startGame(byId: string, targets: TargetPolicy): void {
+    this.assertHost(byId);
+    if (this._phase !== "lobby" && this._phase !== "finished")
+      throw new DomainError("BAD_STATE", "La partida ya empezó.");
+    const connected = this._players.filter((p) => p.connected);
+    if (connected.length < Room.MIN_PLAYERS_TO_START)
+      throw new DomainError("NOT_ENOUGH_PLAYERS", "Hacen falta al menos 2 jugadores.");
+
+    this._players.forEach((p) => (p.points = 0));
+    this._history = [];
+    this._turnOrder = [];
+    for (let t = 0; t < this._settings.turnsPerPlayer; t++)
+      for (const p of connected) this._turnOrder.push(p.id);
+    this._turnIndex = -1;
+    this.beginNextRound(targets);
+  }
+
+  startTimer(playerId: string, now: number): Round {
+    const round = this.assertRunner(playerId);
+    round.start(now);
+    this._phase = "running";
+    return round;
+  }
+
+  stopTimer(playerId: string, now: number, scoring: ScoringStrategy): RoundOutcome {
+    const round = this.assertRunner(playerId);
+    return this.finishRound(round.stop(now, scoring));
+  }
+
+  /** Corta el turno cuando el jugador se pasó del límite de tiempo. */
+  forceStop(now: number, scoring: ScoringStrategy): RoundOutcome | null {
+    const round = this._round;
+    if (!round || round.status !== "running") return null;
+    return this.finishRound(round.stop(now, scoring));
+  }
+
+  advance(byId: string, targets: TargetPolicy): void {
+    this.assertHost(byId);
+    if (this._phase !== "result") throw new DomainError("BAD_STATE", "Aún no termina el turno.");
+    this.beginNextRound(targets);
+  }
+
+  backToLobby(byId: string): void {
+    this.assertHost(byId);
+    if (this._phase !== "finished")
+      throw new DomainError("BAD_STATE", "La partida aún no termina.");
+    this._phase = "lobby";
+    this._round = null;
+  }
+
+  // ── Internos ───────────────────────────────────────────────────────────────
+  private beginNextRound(targets: TargetPolicy): void {
+    let index = this._turnIndex + 1;
+    while (index < this._turnOrder.length && !this.findPlayer(this._turnOrder[index]!)?.connected)
+      index++;
+
+    if (index >= this._turnOrder.length) {
+      this._phase = "finished";
+      this._round = null;
+      this._turnIndex = this._turnOrder.length;
+      return;
+    }
+    this._turnIndex = index;
+    this._round = new Round(
+      this._history.length + 1,
+      this._turnOrder[index]!,
+      targets.nextTargetMs(this._settings),
+    );
+    this._phase = "ready";
+  }
+
+  private finishRound(outcome: RoundOutcome): RoundOutcome {
+    const round = this._round!;
+    this.findPlayer(round.runnerId)?.addPoints(outcome.points);
+    this._history.push({
+      number: round.number,
+      runnerId: round.runnerId,
+      targetMs: round.targetMs,
+      outcome,
+    });
+    this._phase = "result";
+    return outcome;
+  }
+
+  private assertHost(playerId: string): void {
+    if (playerId !== this._hostId)
+      throw new DomainError("NOT_HOST", "Solo el anfitrión puede hacer eso.");
+  }
+
+  private assertRunner(playerId: string): Round {
+    const round = this._round;
+    if (!round || round.runnerId !== playerId)
+      throw new DomainError("NOT_YOUR_TURN", "No es tu turno.");
+    return round;
+  }
+}

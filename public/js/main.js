@@ -1,0 +1,232 @@
+import { GameSocket } from "./socket.js";
+import { esc, seconds, sessionStore } from "./util.js";
+import * as views from "./views.js";
+
+const $ = (sel) => document.querySelector(sel);
+const app = $("#app");
+
+let view = null; // último estado recibido
+let session = sessionStore.load();
+let clockOffset = 0; // reloj del servidor − reloj local
+let rafId = 0;
+let lastKey = "";
+let pendingJoin = null; // mensaje a reintentar al reconectar
+
+const urlCode = (new URLSearchParams(location.search).get("sala") ?? "").toUpperCase();
+
+// ── Red ──────────────────────────────────────────────────────────────────────
+const socket = new GameSocket({
+  onStatus(online) {
+    const el = $("#conn");
+    el.textContent = online ? "● conectado" : "● reconectando…";
+    el.classList.toggle("off", !online);
+    if (online && session?.playerId) {
+      socket.send({ type: "join", code: session.code, name: session.name, playerId: session.playerId, token: session.token });
+    }
+  },
+  onMessage(msg) {
+    switch (msg.type) {
+      case "joined":
+        session = { code: msg.code, playerId: msg.playerId, token: msg.token, name: session?.name ?? pendingJoin?.name ?? "" };
+        sessionStore.save(session);
+        history.replaceState(null, "", `?sala=${msg.code}`);
+        break;
+      case "state":
+        onState(msg.view);
+        break;
+      case "reaction":
+        floatEmoji(msg.emoji);
+        break;
+      case "error":
+        if (["ROOM_NOT_FOUND", "UNKNOWN_PLAYER"].includes(msg.code) && session && !view) {
+          sessionStore.clear();
+          session = null;
+          history.replaceState(null, "", "/");
+          renderHome();
+        }
+        toast(msg.message, true);
+        break;
+    }
+  },
+});
+socket.connect();
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && socket.nudge());
+
+// ── Estado → pantalla ────────────────────────────────────────────────────────
+function onState(next) {
+  const prev = view;
+  clockOffset = next.serverNow - Date.now();
+  view = next;
+
+  $("#topbar").hidden = false;
+  $("#roomChip").textContent = next.code;
+
+  // Evita re-renderizar (y reiniciar animaciones) si nada visible cambió.
+  const key = JSON.stringify([next.phase, next.round && [next.round.number, next.round.status, next.round.targetMs], next.players, next.hostId, next.settings]);
+  if (key !== lastKey) {
+    lastKey = key;
+    render();
+  }
+  if (next.phase === "result" && prev?.phase !== "result") celebrate(next);
+  if (next.phase === "finished" && prev?.phase !== "finished") confetti(50);
+  if (next.round?.status === "running" && !iAmRunner()) startClock();
+  else stopClock();
+}
+
+const iAmRunner = () => view?.round?.runnerId === view?.you;
+
+function render() {
+  if (!view) return renderHome();
+  const html = {
+    lobby: () => views.lobby(view),
+    ready: () => (iAmRunner() ? views.runnerTurn(view) : views.spectatorTurn(view)),
+    running: () => (iAmRunner() ? views.runnerTurn(view) : views.spectatorTurn(view)),
+    result: () => views.result(view),
+    finished: () => views.finished(view),
+  }[view.phase]();
+  app.innerHTML = html;
+}
+
+function renderHome() {
+  view = null;
+  lastKey = "";
+  $("#topbar").hidden = true;
+  app.innerHTML = views.home({ prefillCode: urlCode, name: session?.name ?? localStorage.getItem("juego-familia:name") ?? "" });
+}
+renderHome();
+
+// ── Reloj del espectador (se dibuja local con la hora del servidor) ──────────
+function startClock() {
+  cancelAnimationFrame(rafId);
+  const tick = () => {
+    const r = view?.round;
+    const clock = $("#clock");
+    if (!r || r.status !== "running" || r.startedAt == null || !clock) return;
+    const elapsed = Math.max(0, Date.now() + clockOffset - r.startedAt);
+    clock.textContent = seconds(elapsed, 2);
+    clock.classList.toggle("over", elapsed > r.targetMs);
+    const scale = r.targetMs * 1.5;
+    $("#fill").style.width = `${Math.min(100, (elapsed / scale) * 100)}%`;
+    rafId = requestAnimationFrame(tick);
+  };
+  tick();
+}
+const stopClock = () => cancelAnimationFrame(rafId);
+
+// ── Acciones ─────────────────────────────────────────────────────────────────
+const send = (msg) => socket.send(msg);
+
+function enter(kind) {
+  const name = $("#name").value.trim();
+  const code = $("#code")?.value.trim().toUpperCase();
+  if (!name) return toast("Escribe tu nombre primero 🙂", true);
+  localStorage.setItem("juego-familia:name", name);
+  pendingJoin = { name };
+  session = null; // sesión nueva: no reutilizar token de otra sala
+  if (kind === "create") {
+    session = { name };
+    send({ type: "create", name });
+  } else {
+    if (code.length !== 4) return toast("El código tiene 4 letras", true);
+    // Si volvemos a una sala en la que ya estábamos, reutilizamos el token guardado.
+    const saved = sessionStore.load();
+    const same = saved && saved.code === code ? saved : null;
+    session = { name, code, ...(same && { playerId: same.playerId, token: same.token }) };
+    send({ type: "join", code, name, playerId: same?.playerId, token: same?.token });
+  }
+}
+
+app.addEventListener("pointerdown", (e) => {
+  // El botón grande responde al instante (pointerdown) para no perder milisegundos.
+  const tap = e.target.closest("#tap");
+  if (!tap) return;
+  e.preventDefault();
+  navigator.vibrate?.(25);
+  send({ type: tap.dataset.act === "stop" ? "timer-stop" : "timer-start" });
+});
+
+app.addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el || el.id === "tap") return;
+  switch (el.dataset.act) {
+    case "create": return enter("create");
+    case "join": return enter("join");
+    case "start": return send({ type: "start" });
+    case "next": return send({ type: "next" });
+    case "lobby": return send({ type: "lobby" });
+    case "react": return send({ type: "react", emoji: el.dataset.emoji });
+    case "share": return share();
+    case "step": {
+      const s = { ...view.settings };
+      s[el.dataset.key] += Number(el.dataset.d);
+      if (s.minTargetSeconds > s.maxTargetSeconds) {
+        if (el.dataset.key === "minTargetSeconds") s.maxTargetSeconds = s.minTargetSeconds;
+        else s.minTargetSeconds = s.maxTargetSeconds;
+      }
+      return send({ type: "configure", ...s });
+    }
+  }
+});
+
+app.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches("input")) enter(urlCode || $("#code").value ? "join" : "create");
+});
+app.addEventListener("input", (e) => {
+  if (e.target.id === "code") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
+});
+
+$("#roomChip").addEventListener("click", share);
+
+async function share() {
+  const url = `${location.origin}/?sala=${view.code}`;
+  const text = `¡Juega conmigo a Para el Cronómetro! Sala ${view.code}`;
+  try {
+    if (navigator.share) return await navigator.share({ title: "Para el Cronómetro", text, url });
+    await navigator.clipboard.writeText(url);
+    toast("Enlace copiado 📋");
+  } catch {
+    /* el usuario canceló */
+  }
+}
+
+// ── Efectos ──────────────────────────────────────────────────────────────────
+function toast(text, error = false) {
+  const el = $("#toast");
+  el.textContent = text;
+  el.classList.toggle("err", error);
+  el.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function floatEmoji(emoji) {
+  const s = document.createElement("span");
+  s.textContent = emoji;
+  s.style.left = `${8 + Math.random() * 80}vw`;
+  s.style.bottom = "10vh";
+  s.style.setProperty("--r", `${Math.random() * 60 - 30}deg`);
+  $("#fx").append(s);
+  setTimeout(() => s.remove(), 2500);
+}
+
+function confetti(n) {
+  const pieces = ["🎉", "✨", "🎊", "⭐", "💜"];
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("span");
+    s.className = "confetti";
+    s.textContent = pieces[i % pieces.length];
+    s.style.left = `${Math.random() * 100}vw`;
+    s.style.animationDelay = `${Math.random() * 0.8}s`;
+    s.style.setProperty("--r", `${Math.random() * 720 - 360}deg`);
+    $("#fx").append(s);
+    setTimeout(() => s.remove(), 3800);
+  }
+}
+
+function celebrate(v) {
+  const o = v.round.outcome;
+  if (o.kind === "played" && o.errorMs <= 150) confetti(o.errorMs <= 30 ? 60 : 24);
+  if (o.kind !== "played") app.classList.add("shake");
+  setTimeout(() => app.classList.remove("shake"), 500);
+  navigator.vibrate?.(o.kind === "played" && o.errorMs <= 150 ? [60, 40, 60] : 80);
+}
