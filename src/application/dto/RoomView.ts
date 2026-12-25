@@ -9,7 +9,7 @@ export interface RoomView {
   buttonPlayerId: string | null;
   serverNow: number;
   settings: { turnsPerPlayer: number; minTargetSeconds: number; maxTargetSeconds: number; decimalTargets: boolean };
-  players: { id: string; name: string; points: number; connected: boolean }[];
+  players: { id: string; name: string; points: number; connected: boolean; local: boolean }[];
   round: null | {
     number: number;
     total: number;
@@ -45,6 +45,7 @@ export function toRoomView(room: Room, viewerId: string, now: number): RoomView 
       name: p.name.value,
       points: p.points,
       connected: p.connected,
+      local: p.local,
     })),
     round: round && {
       number: round.number,

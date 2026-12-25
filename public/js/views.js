@@ -7,6 +7,7 @@ const playerRow = (p, v, extra = "") => `
     <span class="avatar" style="background:${colorFor(p.id)}">${esc(initial(p.name))}</span>
     <span class="name">${esc(p.name)}</span>
     ${p.id === v.hostId ? '<span class="tag">anfitrión</span>' : ""}
+    ${p.local ? '<span class="tag soft">sin celular</span>' : ""}
     ${extra}
   </li>`;
 
@@ -42,6 +43,7 @@ export function lobby(v) {
         <button data-act="step" data-key="${key}" data-d="1" ${isHost ? "" : "disabled"}>+</button>
       </div></div>`;
   const enough = v.players.filter((p) => p.connected).length >= 2;
+  const needsButton = v.players.some((p) => p.local) && !v.buttonPlayerId;
   return `
   <section class="screen">
     <div class="card codebox">
@@ -51,7 +53,15 @@ export function lobby(v) {
     </div>
     <div class="card stack">
       <h2>Jugadores (${v.players.length})</h2>
-      <ul class="players">${v.players.map((p) => playerRow(p, v)).join("")}</ul>
+      <ul class="players">${v.players
+        .map((p) => playerRow(p, v, isHost && p.local ? `<button class="x" data-act="removeGuest" data-id="${esc(p.id)}" aria-label="Quitar">✕</button>` : ""))
+        .join("")}</ul>
+      ${
+        isHost
+          ? `<p class="sub" style="text-align:left">¿Alguien sin celular? Añádelo y jugará en el celular del botón.</p>
+             <div class="guest-form"><input type="text" id="guest" placeholder="Nombre del jugador" maxlength="14" autocomplete="off" /><button class="btn" data-act="addGuest">Añadir</button></div>`
+          : ""
+      }
     </div>
     <div class="card settings">
       <h2>Reglas</h2>
@@ -67,12 +77,12 @@ export function lobby(v) {
       <p class="sub" style="text-align:left">Un solo celular se queda con el botón en todos los turnos: quien juega se acerca y lo toca.</p>
       <div class="choices">
         <button class="choice ${v.buttonPlayerId ? "" : "on"}" data-act="button" data-id="" ${isHost ? "" : "disabled"}>Cada quien en el suyo</button>
-        ${v.players.map((p) => `<button class="choice ${v.buttonPlayerId === p.id ? "on" : ""}" data-act="button" data-id="${esc(p.id)}" ${isHost ? "" : "disabled"}>${esc(p.name)}</button>`).join("")}
+        ${v.players.filter((p) => !p.local).map((p) => `<button class="choice ${v.buttonPlayerId === p.id ? "on" : ""}" data-act="button" data-id="${esc(p.id)}" ${isHost ? "" : "disabled"}>${esc(p.name)}</button>`).join("")}
       </div>
     </div>
     ${
       isHost
-        ? `<button class="btn" data-act="start" ${enough ? "" : "disabled"}>${enough ? "¡Empezar!" : "Esperando a más jugadores…"}</button>`
+        ? `<button class="btn" data-act="start" ${enough && !needsButton ? "" : "disabled"}>${!enough ? "Esperando a más jugadores…" : needsButton ? "Elige el celular del botón ☝️" : "¡Empezar!"}</button>`
         : `<p class="sub">Esperando a que el anfitrión empiece…</p>`
     }
   </section>`;

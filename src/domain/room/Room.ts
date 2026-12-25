@@ -58,7 +58,13 @@ export class Room {
         maxTargetSeconds: s.maxTargetSeconds,
         decimalTargets: s.decimalTargets,
       },
-      players: this._players.map((p) => ({ id: p.id, token: p.token, name: p.name.value, points: p.points })),
+      players: this._players.map((p) => ({
+        id: p.id,
+        token: p.token,
+        name: p.name.value,
+        points: p.points,
+        local: p.local,
+      })),
       round: this._round && {
         number: this._round.number,
         runnerId: this._round.runnerId,
@@ -77,9 +83,9 @@ export class Room {
   /** Reconstruye la sala tras un reinicio del servidor: todos arrancan desconectados. */
   static restore(snap: RoomSnapshot): Room {
     const players = snap.players.map((p) => {
-      const player = new Player(p.id, p.token, PlayerName.from(p.name));
+      const player = new Player(p.id, p.token, PlayerName.from(p.name), p.local === true);
       player.points = p.points;
-      player.connected = false;
+      player.connected = player.local; // los jugadores sin celular siempre están "presentes"
       return player;
     });
     const s = snap.settings;
@@ -137,7 +143,7 @@ export class Room {
     return this._turnOrder.length;
   }
   get isEmpty(): boolean {
-    return this._players.every((p) => !p.connected);
+    return this._players.every((p) => p.local || !p.connected);
   }
 
   findPlayer(id: string): Player | undefined {
@@ -160,6 +166,29 @@ export class Room {
     }
   }
 
+  /** El anfitrión añade a alguien que jugará sin celular propio. */
+  addGuest(byId: string, guest: Player): void {
+    this.assertHost(byId);
+    if (this._phase !== "lobby")
+      throw new DomainError("BAD_STATE", "Solo se pueden añadir jugadores en la sala de espera.");
+    this.join(guest);
+  }
+
+  removeGuest(byId: string, guestId: string): void {
+    this.assertHost(byId);
+    if (this._phase !== "lobby")
+      throw new DomainError("BAD_STATE", "Solo se pueden quitar jugadores en la sala de espera.");
+    if (!this.findPlayer(guestId)?.local)
+      throw new DomainError("UNKNOWN_PLAYER", "Ese jugador no se puede quitar.");
+    this._players = this._players.filter((p) => p.id !== guestId);
+  }
+
+  /** Celular del botón si está presente (los jugadores sin celular dependen de él). */
+  private get buttonHolder(): Player | undefined {
+    const holder = this._buttonPlayerId ? this.findPlayer(this._buttonPlayerId) : undefined;
+    return holder?.connected && !holder.local ? holder : undefined;
+  }
+
   /** Devuelve al jugador si el token coincide (reconexión tras bloquear el celular, etc.). */
   reconnect(playerId: string, token: string): Player {
     const player = this.findPlayer(playerId);
@@ -171,7 +200,7 @@ export class Room {
 
   disconnect(playerId: string): void {
     const player = this.findPlayer(playerId);
-    if (!player) return;
+    if (!player || player.local) return;
     player.connected = false;
     // En la sala de espera quien se va deja de ocupar un lugar.
     if (this._phase === "lobby") {
@@ -180,7 +209,7 @@ export class Room {
     }
 
     if (this._hostId === playerId) {
-      const next = this._players.find((p) => p.connected);
+      const next = this._players.find((p) => p.connected && !p.local);
       if (next) this._hostId = next.id;
     }
     const round = this._round;
@@ -202,8 +231,8 @@ export class Room {
     this.assertHost(byId);
     if (this._phase !== "lobby" && this._phase !== "result" && this._phase !== "finished")
       throw new DomainError("BAD_STATE", "No se puede cambiar durante un turno.");
-    if (playerId !== null && !this.findPlayer(playerId))
-      throw new DomainError("UNKNOWN_PLAYER", "Ese jugador no está en la sala.");
+    if (playerId !== null && (!this.findPlayer(playerId) || this.findPlayer(playerId)!.local))
+      throw new DomainError("UNKNOWN_PLAYER", "Ese jugador no tiene celular.");
     this._buttonPlayerId = playerId;
   }
 
@@ -214,6 +243,9 @@ export class Room {
     const connected = this._players.filter((p) => p.connected);
     if (connected.length < Room.MIN_PLAYERS_TO_START)
       throw new DomainError("NOT_ENOUGH_PLAYERS", "Hacen falta al menos 2 jugadores.");
+
+    if (this._players.some((p) => p.local) && !this.buttonHolder)
+      throw new DomainError("NEED_BUTTON", "Elige el celular del botón para los jugadores sin celular.");
 
     this._players.forEach((p) => (p.points = 0));
     this._history = [];
@@ -265,8 +297,11 @@ export class Room {
   // ── Internos ───────────────────────────────────────────────────────────────
   private beginNextRound(targets: TargetPolicy): void {
     let index = this._turnIndex + 1;
-    while (index < this._turnOrder.length && !this.findPlayer(this._turnOrder[index]!)?.connected)
-      index++;
+    const canPlay = (id: string) => {
+      const p = this.findPlayer(id);
+      return !!p?.connected && (!p.local || !!this.buttonHolder);
+    };
+    while (index < this._turnOrder.length && !canPlay(this._turnOrder[index]!)) index++;
 
     if (index >= this._turnOrder.length) {
       this._phase = "finished";
@@ -276,9 +311,8 @@ export class Room {
     }
     this._turnIndex = index;
     const runnerId = this._turnOrder[index]!;
-    const holder = this._buttonPlayerId ? this.findPlayer(this._buttonPlayerId) : undefined;
     // Si el celular del botón se cayó, ese turno se juega en el celular de quien le toca.
-    const tapperId = holder?.connected ? holder.id : runnerId;
+    const tapperId = this.buttonHolder?.id ?? runnerId;
     this._round = new Round(
       this._history.length + 1,
       runnerId,

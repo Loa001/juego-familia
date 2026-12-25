@@ -12,8 +12,8 @@ let clockOffset = 0; // reloj del servidor − reloj local
 let rafId = 0;
 let lastKey = "";
 let pendingJoin = null; // mensaje a reintentar al reconectar
+let refocusGuest = false;
 let tapStartedAt = null; // performance.now() del primer toque: mide sin latencia de red
-let hitPlayed = false;
 
 const urlCode = (new URLSearchParams(location.search).get("sala") ?? "").toUpperCase();
 
@@ -39,7 +39,6 @@ const socket = new GameSocket({
         break;
       case "reaction":
         floatEmoji(msg.emoji);
-        sound.reaction();
         break;
       case "error":
         if (["ROOM_NOT_FOUND", "UNKNOWN_PLAYER"].includes(msg.code) && session && !view) {
@@ -71,7 +70,6 @@ function onState(next) {
     lastKey = key;
     render();
   }
-  if (next.phase !== "running") hitPlayed = false;
   if (next.phase === "result" && prev?.phase !== "result") celebrate(next);
   if (next.phase === "finished" && prev?.phase !== "finished") {
     confetti(50);
@@ -102,6 +100,10 @@ function render() {
     finished: () => views.finished(view),
   }[view.phase]();
   app.innerHTML = html;
+  if (refocusGuest) {
+    refocusGuest = false;
+    $("#guest")?.focus(); // para añadir varios jugadores seguidos
+  }
 }
 
 function renderHome() {
@@ -122,11 +124,6 @@ function startClock() {
     const elapsed = Math.max(0, Date.now() + clockOffset - r.startedAt);
     clock.textContent = seconds(elapsed, 2);
     clock.classList.toggle("over", elapsed > r.targetMs);
-    if (elapsed >= r.targetMs && !hitPlayed) {
-      hitPlayed = true;
-      sound.hit();
-      navigator.vibrate?.(40);
-    }
     const scale = r.targetMs * 1.5;
     $("#fill").style.width = `${Math.min(100, (elapsed / scale) * 100)}%`;
     rafId = requestAnimationFrame(tick);
@@ -193,6 +190,8 @@ app.addEventListener("click", async (e) => {
     case "lobby": return send({ type: "lobby" });
     case "react": return send({ type: "react", emoji: el.dataset.emoji });
     case "share": return share();
+    case "addGuest": return addGuest();
+    case "removeGuest": return send({ type: "remove-guest", guestId: el.dataset.id });
     case "button": return send({ type: "button", buttonPlayerId: el.dataset.id || null });
     case "decimals": return send({ type: "configure", ...view.settings, decimalTargets: !view.settings.decimalTargets });
     case "step": {
@@ -212,11 +211,21 @@ app.addEventListener("click", async (e) => {
 });
 
 app.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "guest") return addGuest();
   if (e.key === "Enter" && e.target.matches("input")) enter(urlCode || $("#code").value ? "join" : "create");
 });
 app.addEventListener("input", (e) => {
   if (e.target.id === "code") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
 });
+
+function addGuest() {
+  const input = $("#guest");
+  const name = input?.value.trim();
+  if (!name) return toast("Escribe el nombre del jugador", true);
+  send({ type: "add-guest", name });
+  input.value = "";
+  refocusGuest = true;
+}
 
 $("#roomChip").addEventListener("click", share);
 
@@ -253,7 +262,7 @@ function floatEmoji(emoji) {
 }
 
 function confetti(n) {
-  const pieces = ["🎉", "✨", "🎊", "⭐", "💜"];
+  const pieces = ["🎉", "✨", "🎊", "⭐", "💚"];
   for (let i = 0; i < n; i++) {
     const s = document.createElement("span");
     s.className = "confetti";

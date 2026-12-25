@@ -12,7 +12,7 @@ export interface RoomSnapshot {
     maxTargetSeconds: number;
     decimalTargets: boolean;
   };
-  players: { id: string; token: string; name: string; points: number }[];
+  players: { id: string; token: string; name: string; points: number; local?: boolean }[];
   round: null | {
     number: number;
     runnerId: string;

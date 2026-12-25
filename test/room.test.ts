@@ -139,6 +139,42 @@ describe("Room", () => {
   });
 });
 
+describe("jugadores sin celular", () => {
+  const guest = (id: string) => new Player(id, `t-${id}`, PlayerName.from(id), true);
+
+  it("juegan en el celular del botón y exigen que haya uno", () => {
+    const room = Room.create(RoomCode.from("ABCD"), player("ana"), GameSettings.create(1, 3, 10));
+    room.join(player("beto"));
+    expect(() => room.addGuest("beto", guest("abuela"))).toThrow(/anfitrión/);
+    room.addGuest("ana", guest("abuela"));
+    expect(() => room.startGame("ana", fixed4s)).toThrow(/celular del botón/);
+    expect(() => room.assignButton("ana", "abuela")).toThrow(DomainError);
+
+    room.assignButton("ana", "beto");
+    room.startGame("ana", fixed4s);
+    expect(room.players.length).toBe(3);
+
+    // turno de Ana → Beto toca; turno de Beto; turno de la abuela
+    room.startTimer("beto", 0);
+    room.stopTimer("beto", 4000, scoring);
+    room.advance("ana", fixed4s);
+    room.startTimer("beto", 0);
+    room.stopTimer("beto", 4000, scoring);
+    room.advance("ana", fixed4s);
+    expect(room.round).toMatchObject({ runnerId: "abuela", tapperId: "beto" });
+    room.startTimer("beto", 0);
+    room.stopTimer("beto", 3900, scoring);
+    expect(room.findPlayer("abuela")?.points).toBeGreaterThan(0);
+  });
+
+  it("no cuentan para decidir si la sala está vacía", () => {
+    const room = Room.create(RoomCode.from("ABCD"), player("ana"));
+    room.addGuest("ana", guest("abuela"));
+    room.disconnect("ana");
+    expect(room.isEmpty).toBe(true);
+  });
+});
+
 describe("GameSettings", () => {
   it("acepta medios segundos desde 0.5 y rechaza otros", () => {
     expect(GameSettings.create(1, 0.5, 2.5, true).minTargetSeconds).toBe(0.5);

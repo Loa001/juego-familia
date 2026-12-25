@@ -39,13 +39,10 @@ export const sound = {
   },
   /** Al tocar el botón. */
   pip() { tone(880, { dur: 0.09, type: "triangle" }); },
-  /** El reloj choca con el objetivo. */
-  hit() { tone(1320, { dur: 0.22, type: "square", gain: 0.18 }); },
   /** Al parar el reloj. */
   stop() { tone(520, { dur: 0.14, type: "triangle", slideTo: 300 }); },
   perfect() { [660, 880, 1100, 1320].forEach((f, i) => tone(f, { at: i * 0.09, dur: 0.18, type: "triangle" })); },
   good() { [520, 780].forEach((f, i) => tone(f, { at: i * 0.1, dur: 0.18, type: "triangle" })); },
   bad() { tone(220, { dur: 0.35, type: "sawtooth", gain: 0.15, slideTo: 110 }); },
   fanfare() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, { at: i * 0.12, dur: 0.2, type: "triangle" })); },
-  reaction() { tone(1000 + Math.random() * 400, { dur: 0.05, type: "sine", gain: 0.1 }); },
 };

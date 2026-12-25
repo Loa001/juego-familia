@@ -21,6 +21,8 @@ export interface GameCommands {
     decimalTargets: boolean;
   }): void;
   assignButton(input: { code: string; playerId: string; buttonPlayerId: string | null }): void;
+  addGuest(input: { code: string; playerId: string; name: string }): void;
+  removeGuest(input: { code: string; playerId: string; guestId: string }): void;
   startGame(input: { code: string; playerId: string }): void;
   startTimer(input: { code: string; playerId: string }): void;
   stopTimer(input: { code: string; playerId: string; clientElapsedMs?: number }): void;
@@ -156,6 +158,10 @@ export class WebSocketGateway implements RoomEvents {
           ...ctx,
           buttonPlayerId: typeof msg.buttonPlayerId === "string" ? msg.buttonPlayerId : null,
         });
+      case "add-guest":
+        return this.commands.addGuest({ ...ctx, name: str(msg.name) });
+      case "remove-guest":
+        return this.commands.removeGuest({ ...ctx, guestId: str(msg.guestId) });
       case "start":
         return this.commands.startGame(ctx);
       case "timer-start":

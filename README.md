@@ -11,6 +11,7 @@ Juego multijugador en salas. Un jugador recibe un objetivo (ej. **4 segundos**),
 ### Dos formas de jugar
 - **Cada quien en su celular:** a tu turno tocas el botón en el tuyo.
 - **Un celular con el botón:** el anfitrión elige un celular en la sala; ese celular tiene el botón en todos los turnos. Quien juega se acerca, toca para empezar y vuelve a tocar para parar; los puntos van a quien juega. Los demás ven el reloj en vivo.
+- **Solo dos celulares:** el anfitrión añade por nombre a quienes no tienen celular (🧍 *sin celular*) y asigna el botón a un segundo celular. Todos juegan acercándose a ese celular; el del anfitrión muestra el reloj en vivo.
 - **Centésimas:** con el interruptor activado los objetivos son como 0.81 s o 4.37 s (desde 0.5 s).
 
 ## Arquitectura (DDD + SOLID)
