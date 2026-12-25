@@ -32,7 +32,8 @@ import { WebSocketGateway } from "./infrastructure/transport/WebSocketGateway.js
 
 // ── Composition root: único lugar donde se eligen las implementaciones ──────
 const here = dirname(fileURLToPath(import.meta.url));
-const publicDir = join(here, "..", "public");
+// El cliente React se compila a dist/client (tanto desde src/ en desarrollo como desde dist/ en producción).
+const publicDir = join(here, "..", "dist", "client");
 const port = Number(process.env.PORT ?? 3000);
 
 // Con DATABASE_URL (Neon) las salas sobreviven a reinicios; sin ella, solo viven en memoria.

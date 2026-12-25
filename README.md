@@ -5,7 +5,7 @@ Juego multijugador en salas. Un jugador recibe un objetivo (ej. **4 segundos**),
 ## Cómo se juega
 1. Alguien **crea una sala** y comparte el código de 4 letras (o el enlace `?sala=ABCD`).
 2. Los demás entran con el código. El anfitrión ajusta las reglas y pulsa **Empezar** (mínimo 2 jugadores).
-3. Cada turno: el jugador toca → cuenta mentalmente → toca. Puntos = `1000 × (1 − error / tolerancia)`, donde la tolerancia es el 40 % del objetivo (entre 0.25 s y 3 s): el mismo error pesa más en objetivos cortos. +250 si el error es mínimo (≤ 30 ms o ≤ 1 % del objetivo).
+3. Cada turno: el jugador toca → cuenta mentalmente → toca. Puntos = `1000 − error/2` (en ms), igual para cualquier objetivo, así nadie sale perjudicado por que le toque un número corto. +250 si el error es de 30 ms o menos.
 4. Al final hay podio y ranking.
 
 ### Detalles de juego
@@ -30,7 +30,7 @@ src/
 │  └─ dto/RoomView    Proyección por jugador (al que corre no se le envía `startedAt`)
 ├─ infrastructure/    Adaptadores: repositorio en memoria, WebSocket, servidor estático, reloj, azar
 └─ main.ts            Composition root: único lugar donde se eligen implementaciones
-public/               Cliente web (vanilla JS, mobile-first, sin build)
+client/               Cliente web: React + TypeScript + Vite (mobile-first). Se compila a dist/client
 test/                 Tests del dominio (vitest)
 ```
 - **S**: cada caso de uso hace una sola cosa; `Room` solo conoce reglas.
@@ -43,14 +43,15 @@ El **servidor es la autoridad del tiempo**: mide inicio y fin con su propio relo
 ## Ejecutar
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run dev:server   # API + WebSocket en http://localhost:3000
+npm run dev:client   # cliente con recarga en caliente en http://localhost:5173 (en otra terminal)
 npm test
-npm run build && npm start
+npm run build && npm start   # producción: compila servidor y cliente, sirve todo en :3000
 ```
-Para jugar con celulares en la misma red, abre `http://<IP-de-tu-PC>:3000`. 
+Para jugar con celulares en la misma red, abre `http://<IP-de-tu-PC>:3000` (tras `npm run build`). 
 ## Desplegar (Render + Neon)
 1. En [Neon](https://neon.tech) crea un proyecto y copia la *connection string* (`postgresql://…?sslmode=require`).
-2. En Render: **New → Blueprint** (o *Web Service*) apuntando a este repo. Build: `npm install --include=dev && npm run build`, Start: `npm start`.
+2. En Render: **New → Blueprint** (o *Web Service*) apuntando a este repo. Build: `npm install --include=dev && npm run build` (compila servidor y cliente), Start: `npm start`.
 3. En *Environment* añade `DATABASE_URL` con la cadena de Neon. Sin ella el juego funciona igual, pero las salas se pierden al reiniciar.
 
 Las salas se guardan en una tabla `rooms` (se crea sola) y las de más de 48 h se limpian al arrancar. No hay cuentas: cada celular recuerda su sesión en `localStorage` y vuelve a su sala.

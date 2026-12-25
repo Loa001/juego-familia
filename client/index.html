@@ -9,19 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
-  <header class="topbar" id="topbar" hidden>
-    <button class="chip" id="roomChip" title="Compartir sala"></button>
-    <span class="conn" id="conn">● conectado</span>
-    <button class="chip mute" id="mute" title="Sonido">🔊</button>
-    <button class="chip leave" id="leave" title="Salir de la sala">Salir ⏏</button>
-  </header>
-  <main id="app" class="app"></main>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <div id="fx" class="fx" aria-hidden="true"></div>
-  <script type="module" src="/js/main.js"></script>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
