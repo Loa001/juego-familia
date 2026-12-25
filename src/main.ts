@@ -14,6 +14,9 @@ import { StopTimer } from "./application/usecases/StopTimer.js";
 import { RoomCode } from "./domain/room/RoomCode.js";
 import { AccuracyScoring } from "./domain/room/ScoringStrategy.js";
 import { InMemoryRoomRepository } from "./infrastructure/persistence/InMemoryRoomRepository.js";
+import { PostgresSnapshotStore } from "./infrastructure/persistence/PostgresSnapshotStore.js";
+import { WriteBehindRoomRepository } from "./infrastructure/persistence/WriteBehindRoomRepository.js";
+import type { RoomRepository } from "./domain/room/RoomRepository.js";
 import {
   RandomRoomCodeGenerator,
   RandomTargetPolicy,
@@ -29,7 +32,20 @@ const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "..", "public");
 const port = Number(process.env.PORT ?? 3000);
 
-const rooms = new InMemoryRoomRepository();
+// Con DATABASE_URL (Neon) las salas sobreviven a reinicios; sin ella, solo viven en memoria.
+let rooms: RoomRepository = new InMemoryRoomRepository();
+let persistent: WriteBehindRoomRepository | undefined;
+if (process.env.DATABASE_URL) {
+  try {
+    const store = new PostgresSnapshotStore(process.env.DATABASE_URL);
+    await store.init();
+    persistent = new WriteBehindRoomRepository(store);
+    rooms = persistent;
+    console.log(`💾 Base de datos conectada, ${await persistent.hydrate()} sala(s) recuperada(s)`);
+  } catch (e) {
+    console.error("⚠️ No se pudo usar la base de datos, sigo solo en memoria:", (e as Error).message);
+  }
+}
 const clock = new SystemClock();
 const ids = new UuidGenerator();
 const scheduler = new TimerScheduler();
@@ -78,3 +94,11 @@ gatewayRef.current = new WebSocketGateway(
 gatewayRef.current.attach(server);
 
 server.listen(port, () => console.log(`🎮 Juego Familia escuchando en http://localhost:${port}`));
+
+// Render envía SIGTERM al redesplegar: guardamos lo pendiente antes de salir.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, async () => {
+    await persistent?.flush();
+    process.exit(0);
+  });
+}

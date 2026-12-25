@@ -1,5 +1,6 @@
 import { GameSocket } from "./socket.js";
 import { esc, seconds, sessionStore } from "./util.js";
+import { sound } from "./sound.js";
 import * as views from "./views.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -11,6 +12,8 @@ let clockOffset = 0; // reloj del servidor − reloj local
 let rafId = 0;
 let lastKey = "";
 let pendingJoin = null; // mensaje a reintentar al reconectar
+let tapStartedAt = null; // performance.now() del primer toque: mide sin latencia de red
+let hitPlayed = false;
 
 const urlCode = (new URLSearchParams(location.search).get("sala") ?? "").toUpperCase();
 
@@ -36,6 +39,7 @@ const socket = new GameSocket({
         break;
       case "reaction":
         floatEmoji(msg.emoji);
+        sound.reaction();
         break;
       case "error":
         if (["ROOM_NOT_FOUND", "UNKNOWN_PLAYER"].includes(msg.code) && session && !view) {
@@ -67,8 +71,12 @@ function onState(next) {
     lastKey = key;
     render();
   }
+  if (next.phase !== "running") hitPlayed = false;
   if (next.phase === "result" && prev?.phase !== "result") celebrate(next);
-  if (next.phase === "finished" && prev?.phase !== "finished") confetti(50);
+  if (next.phase === "finished" && prev?.phase !== "finished") {
+    confetti(50);
+    sound.fanfare();
+  }
   if (next.round?.status === "running" && !iAmRunner()) startClock();
   else stopClock();
 }
@@ -105,6 +113,11 @@ function startClock() {
     const elapsed = Math.max(0, Date.now() + clockOffset - r.startedAt);
     clock.textContent = seconds(elapsed, 2);
     clock.classList.toggle("over", elapsed > r.targetMs);
+    if (elapsed >= r.targetMs && !hitPlayed) {
+      hitPlayed = true;
+      sound.hit();
+      navigator.vibrate?.(40);
+    }
     const scale = r.targetMs * 1.5;
     $("#fill").style.width = `${Math.min(100, (elapsed / scale) * 100)}%`;
     rafId = requestAnimationFrame(tick);
@@ -136,13 +149,28 @@ function enter(kind) {
   }
 }
 
+document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
+const muteBtn = $("#mute");
+muteBtn.textContent = sound.muted ? "🔇" : "🔊";
+muteBtn.addEventListener("click", () => (muteBtn.textContent = sound.toggle() ? "🔇" : "🔊"));
+
 app.addEventListener("pointerdown", (e) => {
   // El botón grande responde al instante (pointerdown) para no perder milisegundos.
   const tap = e.target.closest("#tap");
   if (!tap) return;
   e.preventDefault();
   navigator.vibrate?.(25);
-  send({ type: tap.dataset.act === "stop" ? "timer-stop" : "timer-start" });
+  if (tap.dataset.act === "stop") {
+    // El celular mide el intervalo entre sus dos toques con un reloj monótono (sin red).
+    const elapsedMs = tapStartedAt == null ? undefined : Math.round(performance.now() - tapStartedAt);
+    tapStartedAt = null;
+    sound.stop();
+    send({ type: "timer-stop", elapsedMs });
+  } else {
+    tapStartedAt = performance.now();
+    sound.pip();
+    send({ type: "timer-start" });
+  }
 });
 
 app.addEventListener("click", async (e) => {
@@ -156,6 +184,7 @@ app.addEventListener("click", async (e) => {
     case "lobby": return send({ type: "lobby" });
     case "react": return send({ type: "react", emoji: el.dataset.emoji });
     case "share": return share();
+    case "decimals": return send({ type: "configure", ...view.settings, decimalTargets: !view.settings.decimalTargets });
     case "step": {
       const s = { ...view.settings };
       s[el.dataset.key] += Number(el.dataset.d);
@@ -226,6 +255,8 @@ function confetti(n) {
 function celebrate(v) {
   const o = v.round.outcome;
   if (o.kind === "played" && o.errorMs <= 150) confetti(o.errorMs <= 30 ? 60 : 24);
+  if (o.kind === "played") (o.errorMs <= 30 ? sound.perfect : o.errorMs <= 400 ? sound.good : sound.bad)();
+  else sound.bad();
   if (o.kind !== "played") app.classList.add("shake");
   setTimeout(() => app.classList.remove("shake"), 500);
   navigator.vibrate?.(o.kind === "played" && o.errorMs <= 150 ? [60, 40, 60] : 80);

@@ -1,10 +1,12 @@
 import { DomainError } from "../shared/DomainError.js";
 import { GameSettings } from "./GameSettings.js";
-import type { Player } from "./Player.js";
 import { Round, type RoundOutcome } from "./Round.js";
-import type { RoomCode } from "./RoomCode.js";
 import type { ScoringStrategy } from "./ScoringStrategy.js";
 import type { TargetPolicy } from "./TargetPolicy.js";
+import { Player } from "./Player.js";
+import { PlayerName } from "./PlayerName.js";
+import { RoomCode } from "./RoomCode.js";
+import type { RoomSnapshot } from "./RoomSnapshot.js";
 
 export type Phase = "lobby" | "ready" | "running" | "result" | "finished";
 
@@ -39,6 +41,68 @@ export class Room {
 
   static create(code: RoomCode, host: Player, settings = GameSettings.DEFAULT): Room {
     return new Room(code, host, settings);
+  }
+
+  // ── Persistencia ───────────────────────────────────────────────────────────
+  toSnapshot(): RoomSnapshot {
+    const s = this._settings;
+    return {
+      code: this.code.value,
+      phase: this._phase,
+      hostId: this._hostId,
+      settings: {
+        turnsPerPlayer: s.turnsPerPlayer,
+        minTargetSeconds: s.minTargetSeconds,
+        maxTargetSeconds: s.maxTargetSeconds,
+        decimalTargets: s.decimalTargets,
+      },
+      players: this._players.map((p) => ({ id: p.id, token: p.token, name: p.name.value, points: p.points })),
+      round: this._round && {
+        number: this._round.number,
+        runnerId: this._round.runnerId,
+        targetMs: this._round.targetMs,
+        startedAt: this._round.startedAt,
+        outcome: this._round.outcome,
+      },
+      history: [...this._history],
+      turnOrder: [...this._turnOrder],
+      turnIndex: this._turnIndex,
+    };
+  }
+
+  /** Reconstruye la sala tras un reinicio del servidor: todos arrancan desconectados. */
+  static restore(snap: RoomSnapshot): Room {
+    const players = snap.players.map((p) => {
+      const player = new Player(p.id, p.token, PlayerName.from(p.name));
+      player.points = p.points;
+      player.connected = false;
+      return player;
+    });
+    const s = snap.settings;
+    const room = new Room(
+      RoomCode.from(snap.code),
+      players[0]!,
+      GameSettings.create(s.turnsPerPlayer, s.minTargetSeconds, s.maxTargetSeconds, s.decimalTargets),
+    );
+    room._players = players;
+    room._hostId = snap.hostId;
+    room._history = [...snap.history];
+    room._turnOrder = [...snap.turnOrder];
+    room._turnIndex = snap.turnIndex;
+    room._phase = snap.phase;
+    if (snap.round) {
+      // Un reloj que estaba corriendo no se puede reanudar con justicia: vuelve a "listo".
+      const wasRunning = snap.round.outcome === null && snap.round.startedAt !== null;
+      room._round = Round.restore(
+        snap.round.number,
+        snap.round.runnerId,
+        snap.round.targetMs,
+        wasRunning ? null : snap.round.startedAt,
+        snap.round.outcome,
+      );
+      if (wasRunning) room._phase = "ready";
+    }
+    return room;
   }
 
   // ── Lectura ────────────────────────────────────────────────────────────────
@@ -145,9 +209,14 @@ export class Room {
     return round;
   }
 
-  stopTimer(playerId: string, now: number, scoring: ScoringStrategy): RoundOutcome {
+  stopTimer(
+    playerId: string,
+    now: number,
+    scoring: ScoringStrategy,
+    clientElapsedMs?: number,
+  ): RoundOutcome {
     const round = this.assertRunner(playerId);
-    return this.finishRound(round.stop(now, scoring));
+    return this.finishRound(round.stop(now, scoring, clientElapsedMs));
   }
 
   /** Corta el turno cuando el jugador se pasó del límite de tiempo. */

@@ -15,6 +15,8 @@ export type RoundStatus = "ready" | "running" | "done";
 /** Un turno: un jugador intenta detener el reloj en `targetMs`. */
 export class Round {
   static readonly TIME_LIMIT_FACTOR = 3;
+  /** Cuánto puede diferir lo medido por el celular de lo medido por el servidor (red). */
+  static readonly CLIENT_TOLERANCE_MS = 600;
 
   private _startedAt: number | null = null;
   private _outcome: RoundOutcome | null = null;
@@ -24,6 +26,19 @@ export class Round {
     readonly runnerId: string,
     readonly targetMs: number,
   ) {}
+
+  static restore(
+    number: number,
+    runnerId: string,
+    targetMs: number,
+    startedAt: number | null,
+    outcome: RoundOutcome | null,
+  ): Round {
+    const round = new Round(number, runnerId, targetMs);
+    round._startedAt = startedAt;
+    round._outcome = outcome;
+    return round;
+  }
 
   get startedAt(): number | null {
     return this._startedAt;
@@ -44,11 +59,21 @@ export class Round {
     this._startedAt = now;
   }
 
-  stop(now: number, scoring: ScoringStrategy): RoundOutcome {
+  /**
+   * `clientElapsedMs`: lo que midió el celular entre sus dos toques (sin latencia de red).
+   * Solo se acepta si es coherente con lo que vio el servidor; si no, manda el servidor.
+   */
+  stop(now: number, scoring: ScoringStrategy, clientElapsedMs?: number): RoundOutcome {
     if (this.status !== "running" || this._startedAt === null)
       throw new DomainError("BAD_STATE", "El reloj no está corriendo.");
-    const timedOut = now - this._startedAt >= this.timeLimitMs;
-    const elapsedMs = timedOut ? this.timeLimitMs : Math.max(0, now - this._startedAt);
+    const serverElapsed = Math.max(0, now - this._startedAt);
+    const timedOut = serverElapsed >= this.timeLimitMs;
+    const trusted =
+      typeof clientElapsedMs === "number" &&
+      Number.isFinite(clientElapsedMs) &&
+      clientElapsedMs >= 0 &&
+      Math.abs(clientElapsedMs - serverElapsed) <= Round.CLIENT_TOLERANCE_MS;
+    const elapsedMs = timedOut ? this.timeLimitMs : Math.round(trusted ? clientElapsedMs : serverElapsed);
     this._outcome = {
       kind: timedOut ? "timeout" : "played",
       elapsedMs,

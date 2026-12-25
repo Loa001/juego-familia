@@ -13,11 +13,11 @@ export class StopTimer {
     private readonly events: RoomEvents,
   ) {}
 
-  execute(input: { code: string; playerId: string }): void {
+  execute(input: { code: string; playerId: string; clientElapsedMs?: number }): void {
     // Se toma la hora lo antes posible: es lo que decide el resultado.
     const now = this.clock.now();
     const room = requireRoom(this.rooms, input.code);
-    room.stopTimer(input.playerId, now, this.scoring);
+    room.stopTimer(input.playerId, now, this.scoring, input.clientElapsedMs);
     this.timeouts.cancel(room.code.value);
     this.rooms.save(room);
     this.events.roomChanged(room.code);

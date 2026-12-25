@@ -5,3 +5,7 @@ services:
     buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /health
+    envVars:
+      # Cadena de conexión de Neon (la pegas en el panel de Render; no se sube al repo)
+      - key: DATABASE_URL
+        sync: false

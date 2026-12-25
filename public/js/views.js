@@ -1,4 +1,4 @@
-import { colorFor, esc, initial, seconds } from "./util.js";
+import { colorFor, esc, initial, seconds, target } from "./util.js";
 
 const EMOJIS = ["😂", "😱", "🔥", "👀", "🐢", "⚡", "🤡", "👏"];
 
@@ -58,6 +58,9 @@ export function lobby(v) {
       ${stepper("turnsPerPlayer", s.turnsPerPlayer, "Turnos por jugador")}
       ${stepper("minTargetSeconds", s.minTargetSeconds, "Mínimo (segundos)")}
       ${stepper("maxTargetSeconds", s.maxTargetSeconds, "Máximo (segundos)")}
+      <div class="row"><span>Objetivos con decimales (3.7 s)</span>
+        <button class="switch ${s.decimalTargets ? "on" : ""}" data-act="decimals" ${isHost ? "" : "disabled"} aria-pressed="${s.decimalTargets}"><i></i></button>
+      </div>
     </div>
     ${
       isHost
@@ -81,7 +84,7 @@ export function runnerTurn(v) {
     ${progress(v)}
     <div class="turn">
       <div class="who">¡Es tu turno! Cuenta hasta…</div>
-      <div class="target">${seconds(r.targetMs, 0)}<small>seg</small></div>
+      <div class="target">${target(r.targetMs)}<small>seg</small></div>
     </div>
     <div class="tap-zone">
       <button class="tap ${running ? "go" : ""}" id="tap" data-act="${running ? "stop" : "begin"}">
@@ -101,7 +104,7 @@ export function spectatorTurn(v) {
     ${progress(v)}
     <div class="turn">
       <div class="who">${esc(youRun)} tiene que parar en…</div>
-      <div class="target">${seconds(r.targetMs, 0)}<small>seg</small></div>
+      <div class="target">${target(r.targetMs)}<small>seg</small></div>
     </div>
     <div class="card stack">
       <div class="clock" id="clock">${running ? "0.00" : "—"}</div>
@@ -177,7 +180,7 @@ export function finished(v) {
     <div class="podium">${slot(second, "🥈")}${slot(first, "🥇")}${slot(third, "🥉")}</div>
     ${
       best
-        ? `<div class="card"><p class="sub">🎯 Mejor intento: <b>${esc(nameOf(v, best.runnerId))}</b> con solo ${seconds(best.outcome.errorMs, 3)} s de error (objetivo ${seconds(best.targetMs, 0)} s)</p></div>`
+        ? `<div class="card"><p class="sub">🎯 Mejor intento: <b>${esc(nameOf(v, best.runnerId))}</b> con solo ${seconds(best.outcome.errorMs, 3)} s de error (objetivo ${target(best.targetMs)} s)</p></div>`
         : ""
     }
     <div class="card stack"><ul class="players">${ranked.map((p) => playerRow(p, v, `<span class="pts">${p.points}</span>`)).join("")}</ul></div>

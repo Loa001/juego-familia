@@ -7,7 +7,7 @@ export interface RoomView {
   you: string;
   hostId: string;
   serverNow: number;
-  settings: { turnsPerPlayer: number; minTargetSeconds: number; maxTargetSeconds: number };
+  settings: { turnsPerPlayer: number; minTargetSeconds: number; maxTargetSeconds: number; decimalTargets: boolean };
   players: { id: string; name: string; points: number; connected: boolean }[];
   round: null | {
     number: number;
@@ -35,6 +35,7 @@ export function toRoomView(room: Room, viewerId: string, now: number): RoomView 
       turnsPerPlayer: room.settings.turnsPerPlayer,
       minTargetSeconds: room.settings.minTargetSeconds,
       maxTargetSeconds: room.settings.maxTargetSeconds,
+      decimalTargets: room.settings.decimalTargets,
     },
     players: room.players.map((p) => ({
       id: p.id,

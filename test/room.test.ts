@@ -88,6 +88,30 @@ describe("Room", () => {
     expect(room.hostId).toBe("beto");
   });
 
+  it("usa lo medido por el celular si coincide con el servidor, y lo ignora si no", () => {
+    const room = newRoom(2);
+    room.startGame("ana", fixed4s);
+    room.startTimer("ana", 0);
+    // El toque final llegó 80 ms tarde por la red, pero el celular midió 4010 ms.
+    expect(room.stopTimer("ana", 4080, scoring, 4010)).toMatchObject({ elapsedMs: 4010 });
+    room.advance("ana", fixed4s);
+    room.startTimer("beto", 0);
+    // Un cliente tramposo dice 4000 cuando el servidor vio 1000 ms: se ignora.
+    expect(room.stopTimer("beto", 1000, scoring, 4000)).toMatchObject({ elapsedMs: 1000 });
+  });
+
+  it("se guarda y se restaura; un reloj en marcha vuelve a 'listo'", () => {
+    const room = newRoom();
+    room.startGame("ana", fixed4s);
+    room.startTimer("ana", 500);
+    const copy = Room.restore(JSON.parse(JSON.stringify(room.toSnapshot())));
+    expect(copy.phase).toBe("ready");
+    expect(copy.round?.startedAt).toBeNull();
+    expect(copy.players.map((p) => p.connected)).toEqual([false, false]);
+    expect(copy.hostId).toBe("ana");
+    expect(copy.reconnect("beto", "t-beto").connected).toBe(true);
+  });
+
   it("no permite repetir nombres", () => {
     const room = newRoom();
     expect(() => room.join(player("Ana"))).toThrow(/mismo nombre|ese nombre/);

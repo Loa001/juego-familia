@@ -18,10 +18,11 @@ export interface GameCommands {
     turnsPerPlayer: number;
     minTargetSeconds: number;
     maxTargetSeconds: number;
+    decimalTargets: boolean;
   }): void;
   startGame(input: { code: string; playerId: string }): void;
   startTimer(input: { code: string; playerId: string }): void;
-  stopTimer(input: { code: string; playerId: string }): void;
+  stopTimer(input: { code: string; playerId: string; clientElapsedMs?: number }): void;
   advance(input: { code: string; playerId: string }): void;
   backToLobby(input: { code: string; playerId: string }): void;
   react(input: { code: string; playerId: string; emoji: string }): void;
@@ -147,13 +148,17 @@ export class WebSocketGateway implements RoomEvents {
           turnsPerPlayer: num(msg.turnsPerPlayer),
           minTargetSeconds: num(msg.minTargetSeconds),
           maxTargetSeconds: num(msg.maxTargetSeconds),
+          decimalTargets: msg.decimalTargets === true,
         });
       case "start":
         return this.commands.startGame(ctx);
       case "timer-start":
         return this.commands.startTimer(ctx);
       case "timer-stop":
-        return this.commands.stopTimer(ctx);
+        return this.commands.stopTimer({
+          ...ctx,
+          clientElapsedMs: typeof msg.elapsedMs === "number" ? msg.elapsedMs : undefined,
+        });
       case "next":
         return this.commands.advance(ctx);
       case "lobby":

@@ -35,14 +35,21 @@ npm run dev        # http://localhost:3000
 npm test
 npm run build && npm start
 ```
-Para jugar con celulares en la misma red, abre `http://<IP-de-tu-PC>:3000`. Desplegable en Render con `render.yaml`.
+Para jugar con celulares en la misma red, abre `http://<IP-de-tu-PC>:3000`. 
+## Desplegar (Render + Neon)
+1. En [Neon](https://neon.tech) crea un proyecto y copia la *connection string* (`postgresql://…?sslmode=require`).
+2. En Render: **New → Blueprint** (o *Web Service*) apuntando a este repo. Build: `npm install --include=dev && npm run build`, Start: `npm start`.
+3. En *Environment* añade `DATABASE_URL` con la cadena de Neon. Sin ella el juego funciona igual, pero las salas se pierden al reiniciar.
+
+Las salas se guardan en una tabla `rooms` (se crea sola) y las de más de 48 h se limpian al arrancar. No hay cuentas: cada celular recuerda su sesión en `localStorage` y vuelve a su sala.
+
+
+## Precisión del tiempo
+El celular mide el intervalo entre sus dos toques con `performance.now()` (reloj monótono, independiente de la hora del teléfono y de la red). El servidor solo acepta esa medida si difiere ≤ 600 ms de la suya; si no, usa la del servidor. Así el wifi lento no penaliza y un cliente tramposo no puede inventar su tiempo.
 
 ## Ideas para mejorarlo (hoja de ruta)
-- **Compensar latencia**: restar medio RTT (medido con `ping`/`pong`) al inicio y fin para que el wifi lento no penalice. *(Hoy el servidor mide tal cual lo recibe.)*
 - **Modo "ciego total"**: los espectadores tampoco ven el reloj hasta que el jugador para (apuestas: cada uno predice si se pasa o se queda corto).
 - **Modos de juego**: objetivo con decimales (3.7 s), "cuenta con distracciones" (pantalla con efectos), duelo simultáneo, objetivo elegido por otro jugador.
-- **Sonido y háptica**: tic-tac opcional para espectadores, sonido de acierto/fallo.
-- **Persistencia**: guardar récords personales y ranking histórico de la familia (Redis/SQLite detrás de `RoomRepository`; ya está la interfaz).
 - **Instalable (PWA)** con manifest + service worker, y bloqueo de pantalla (`Wake Lock`) durante el turno.
 - **Más reacciones**: stickers personalizados, voces; moderación del anfitrión (expulsar jugadores).
 - **Escalar**: varias instancias con Redis pub/sub; hoy el estado vive en memoria de un solo proceso.

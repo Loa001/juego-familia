@@ -15,11 +15,12 @@ export class ConfigureRoom {
     turnsPerPlayer: number;
     minTargetSeconds: number;
     maxTargetSeconds: number;
+    decimalTargets: boolean;
   }): void {
     const room = requireRoom(this.rooms, input.code);
     room.configure(
       input.playerId,
-      GameSettings.create(input.turnsPerPlayer, input.minTargetSeconds, input.maxTargetSeconds),
+      GameSettings.create(input.turnsPerPlayer, input.minTargetSeconds, input.maxTargetSeconds, input.decimalTargets),
     );
     this.rooms.save(room);
     this.events.roomChanged(room.code);
