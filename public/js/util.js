@@ -6,7 +6,7 @@ export const target = (ms) => String(Number((ms / 1000).toFixed(2)));
 
 export const seconds = (ms, digits = 2) => (ms / 1000).toFixed(digits);
 
-const COLORS = ["#7c5cff", "#ff4fd8", "#3dffa2", "#ffc94d", "#4fc3ff", "#ff8a5c", "#c1ff4f", "#ff5c7a"];
+const COLORS = ["#4fc3ff", "#3dffa2", "#ffc94d", "#ff8a5c", "#c1ff4f", "#5c8bff", "#2dd4bf", "#ff6b6b"];
 export const colorFor = (id) => {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;

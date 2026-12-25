@@ -15,7 +15,15 @@ export function home({ prefillCode = "", name = "" }) {
   return `
   <section class="screen">
     <div class="logo">
-      <div class="big">⏱️</div>
+      <svg class="stopwatch" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+        <defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f8cff"/><stop offset="1" stop-color="#19d3a2"/></linearGradient></defs>
+        <rect x="50" y="3" width="20" height="10" rx="3" fill="url(#sg)"/>
+        <rect x="56" y="11" width="8" height="11" fill="url(#sg)"/>
+        <circle cx="60" cy="68" r="46" fill="#0a2036" stroke="url(#sg)" stroke-width="6"/>
+        ${Array.from({ length: 12 }, (_, i) => `<line x1="60" y1="28" x2="60" y2="${i % 3 ? 32 : 36}" transform="rotate(${i * 30} 60 68)" stroke="${i % 3 ? "#5b7a96" : "#bfe3ff"}" stroke-width="${i % 3 ? 2 : 3}" stroke-linecap="round"/>`).join("")}
+        <line class="hand" x1="60" y1="68" x2="60" y2="36" stroke="#5dffc0" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="60" cy="68" r="5.5" fill="#fff"/>
+      </svg>
       <h1>Para el Cronómetro</h1>
       <p class="sub">Cuenta los segundos en tu cabeza… sin mirar el reloj.</p>
     </div>
@@ -119,9 +127,11 @@ export function runnerTurn(v) {
       <div class="target">${target(r.targetMs)}<small>seg</small></div>
     </div>
     <div class="tap-zone">
-      <button class="tap ${running ? "go" : ""}" id="tap" data-act="${running ? "stop" : "begin"}">
-        ${running ? `¡YA!<small>toca cuando creas que llegaste</small>` : `EMPEZAR<small>toca y empieza a contar</small>`}
-      </button>
+      <div class="dial ${running ? "run" : ""}">
+        <button class="tap ${running ? "go" : ""}" id="tap" data-act="${running ? "stop" : "begin"}">
+          ${running ? `¡YA!<small>toca cuando creas que llegaste</small>` : `EMPEZAR<small>toca y empieza a contar</small>`}
+        </button>
+      </div>
     </div>
     <p class="hint">${hint}</p>
     ${hostTools(v)}

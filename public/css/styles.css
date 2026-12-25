@@ -11,7 +11,8 @@
   --red: #ff5c7a;
   --grad: linear-gradient(135deg, var(--blue), var(--green));
   --radius: 22px;
-  font-family: ui-rounded, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: "Outfit", ui-rounded, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --num: "Space Grotesk", "Outfit", ui-monospace, system-ui, sans-serif;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; margin: 0; }
@@ -169,3 +170,63 @@ input.code { text-align: center; letter-spacing: 0.4em; text-transform: uppercas
 .btn.small { padding: 10px 14px; font-size: 14px; }
 .hosttools { text-align: center; margin-top: auto; }
 .betline { text-align: center; font-weight: 700; }
+
+
+/* ═════════ Tema v2 ═════════ */
+.bg::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.09) 1px, transparent 1.2px); background-size: 26px 26px; -webkit-mask-image: radial-gradient(ellipse at 50% 25%, #000, transparent 72%); mask-image: radial-gradient(ellipse at 50% 25%, #000, transparent 72%); }
+
+/* Botones: los secundarios se leen sobre fondo oscuro */
+.btn { letter-spacing: .01em; box-shadow: 0 12px 30px -10px rgba(47,140,255,.75), inset 0 1px 0 rgba(255,255,255,.4); }
+.btn.ghost { color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+.btn.ghost:active { background: rgba(255,255,255,.14); }
+.card { border-top-color: rgba(255,255,255,.22); box-shadow: 0 18px 40px -22px rgba(0,0,0,.6); }
+h2 { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+h2::before { content: ""; width: 5px; height: 18px; border-radius: 4px; background: var(--grad); }
+.sub { line-height: 1.4; }
+
+/* Portada */
+.stopwatch { filter: drop-shadow(0 10px 30px rgba(25,211,162,.45)); animation: float 4s ease-in-out infinite; }
+.stopwatch .hand { transform-origin: 60px 68px; animation: sweep 6s linear infinite; }
+@keyframes sweep { to { transform: rotate(360deg); } }
+@keyframes float { 50% { transform: translateY(-6px); } }
+h1 { font-weight: 900; }
+.logo .sub { max-width: 300px; margin: 0 auto; }
+
+/* Cifras con tipografía de cronómetro */
+.target, .clock, .compare .n, .points, .code, .delta, .player .pts, .podium .block, .stepper b { font-family: var(--num); }
+.target { letter-spacing: -.04em; text-shadow: 0 10px 50px rgba(47,140,255,.45); }
+.target small { font-family: "Outfit", sans-serif; letter-spacing: 0; font-weight: 800; }
+.turn .who { font-weight: 600; letter-spacing: .02em; }
+.code { letter-spacing: .12em; }
+
+/* Botón con esfera de reloj */
+.tap-zone { padding: 6px 0; }
+.dial { position: relative; width: min(82vw, 340px); aspect-ratio: 1; display: grid; place-items: center; }
+.dial::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from -.8deg, rgba(190,225,255,.55) 0 1.6deg, transparent 1.6deg 6deg); -webkit-mask: radial-gradient(circle, transparent 66%, #000 67%, #000 73%, transparent 74%); mask: radial-gradient(circle, transparent 66%, #000 67%, #000 73%, transparent 74%); opacity: .75; }
+.dial::after { content: ""; position: absolute; inset: 2%; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); background: radial-gradient(circle, transparent 60%, rgba(47,140,255,.10) 100%); }
+.dial.run::before { animation: spin 10s linear infinite; background: repeating-conic-gradient(from -.8deg, rgba(120,255,210,.7) 0 1.6deg, transparent 1.6deg 6deg); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.dial .tap { width: 66%; z-index: 1; }
+.tap::before, .tap::after { inset: -2px; }
+
+/* Reloj del espectador tipo pantalla */
+.clock { text-shadow: 0 0 36px rgba(47,140,255,.6); background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 6px 0 2px; }
+.clock.over { text-shadow: 0 0 36px rgba(255,92,122,.7); }
+.meter { height: 12px; background: rgba(255,255,255,.08); box-shadow: inset 0 1px 3px rgba(0,0,0,.5); }
+
+/* Listas y resultado */
+.player { border: 1px solid rgba(255,255,255,.05); }
+.player.me { background: linear-gradient(90deg, rgba(47,140,255,.18), rgba(25,211,162,.10)); outline: 0; border-color: rgba(93,255,192,.45); }
+.avatar { box-shadow: inset 0 -3px 6px rgba(0,0,0,.18), inset 0 2px 4px rgba(255,255,255,.4); font-family: var(--num); }
+.compare .card { background: rgba(0,0,0,.22); }
+.points { text-shadow: 0 0 30px rgba(255,201,77,.45); }
+.verdict .title { letter-spacing: -.01em; }
+.progress i { height: 6px; }
+.chip { background: rgba(255,255,255,.08); }
+.reactions button { background: rgba(255,255,255,.07); }
+.choice { background: rgba(255,255,255,.08); }
+.choice.on { box-shadow: 0 8px 20px -8px rgba(47,140,255,.8); }
+.hosttools .btn { opacity: .85; }
+.target, .clock, .compare .n, .points, .code, .delta, .player .pts, .podium .block, .stepper b { font-weight: 700; }
+.target { font-size: clamp(84px, 28vw, 140px); }
+.podium .block { color: #04202e; }
