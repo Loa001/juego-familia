@@ -20,6 +20,7 @@ export interface GameCommands {
     maxTargetSeconds: number;
     decimalTargets: boolean;
   }): void;
+  assignButton(input: { code: string; playerId: string; buttonPlayerId: string | null }): void;
   startGame(input: { code: string; playerId: string }): void;
   startTimer(input: { code: string; playerId: string }): void;
   stopTimer(input: { code: string; playerId: string; clientElapsedMs?: number }): void;
@@ -149,6 +150,11 @@ export class WebSocketGateway implements RoomEvents {
           minTargetSeconds: num(msg.minTargetSeconds),
           maxTargetSeconds: num(msg.maxTargetSeconds),
           decimalTargets: msg.decimalTargets === true,
+        });
+      case "button":
+        return this.commands.assignButton({
+          ...ctx,
+          buttonPlayerId: typeof msg.buttonPlayerId === "string" ? msg.buttonPlayerId : null,
         });
       case "start":
         return this.commands.startGame(ctx);

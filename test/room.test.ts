@@ -112,8 +112,37 @@ describe("Room", () => {
     expect(copy.reconnect("beto", "t-beto").connected).toBe(true);
   });
 
+  it("con celular del botón, toca ese celular pero los puntos van a quien juega", () => {
+    const room = newRoom();
+    expect(() => room.assignButton("beto", "ana")).toThrow(/anfitrión/);
+    room.assignButton("ana", "beto");
+    room.startGame("ana", fixed4s);
+    expect(room.round).toMatchObject({ runnerId: "ana", tapperId: "beto" });
+    expect(() => room.startTimer("ana", 0)).toThrow(/No es tu turno/);
+    room.startTimer("beto", 0);
+    room.stopTimer("beto", 4000, scoring);
+    expect(room.findPlayer("ana")?.points).toBe(1250);
+    expect(room.findPlayer("beto")?.points).toBe(0);
+  });
+
+  it("si el celular del botón se cae, el turno se juega en el de quien le toca", () => {
+    const room = newRoom(2);
+    room.assignButton("ana", "beto");
+    room.startGame("ana", fixed4s);
+    room.disconnect("beto");
+    expect(room.round?.outcome?.kind).toBe("skipped");
+  });
+
   it("no permite repetir nombres", () => {
     const room = newRoom();
     expect(() => room.join(player("Ana"))).toThrow(/mismo nombre|ese nombre/);
+  });
+});
+
+describe("GameSettings", () => {
+  it("acepta medios segundos desde 0.5 y rechaza otros", () => {
+    expect(GameSettings.create(1, 0.5, 2.5, true).minTargetSeconds).toBe(0.5);
+    expect(() => GameSettings.create(1, 0.3, 2)).toThrow(DomainError);
+    expect(() => GameSettings.create(1, 3, 2)).toThrow(DomainError);
   });
 });

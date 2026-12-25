@@ -29,6 +29,8 @@ export class Room {
   private _history: RoundRecord[] = [];
   private _turnOrder: string[] = [];
   private _turnIndex = -1;
+  /** Celular que toca el botón en todos los turnos; null = cada quien en el suyo. */
+  private _buttonPlayerId: string | null = null;
 
   private constructor(
     readonly code: RoomCode,
@@ -60,6 +62,7 @@ export class Room {
       round: this._round && {
         number: this._round.number,
         runnerId: this._round.runnerId,
+        tapperId: this._round.tapperId,
         targetMs: this._round.targetMs,
         startedAt: this._round.startedAt,
         outcome: this._round.outcome,
@@ -67,6 +70,7 @@ export class Room {
       history: [...this._history],
       turnOrder: [...this._turnOrder],
       turnIndex: this._turnIndex,
+      buttonPlayerId: this._buttonPlayerId,
     };
   }
 
@@ -89,6 +93,7 @@ export class Room {
     room._history = [...snap.history];
     room._turnOrder = [...snap.turnOrder];
     room._turnIndex = snap.turnIndex;
+    room._buttonPlayerId = snap.buttonPlayerId ?? null;
     room._phase = snap.phase;
     if (snap.round) {
       // Un reloj que estaba corriendo no se puede reanudar con justicia: vuelve a "listo".
@@ -99,6 +104,7 @@ export class Room {
         snap.round.targetMs,
         wasRunning ? null : snap.round.startedAt,
         snap.round.outcome,
+        snap.round.tapperId ?? snap.round.runnerId,
       );
       if (wasRunning) room._phase = "ready";
     }
@@ -123,6 +129,9 @@ export class Room {
   }
   get settings(): GameSettings {
     return this._settings;
+  }
+  get buttonPlayerId(): string | null {
+    return this._buttonPlayerId;
   }
   get totalRounds(): number {
     return this._turnOrder.length;
@@ -165,14 +174,17 @@ export class Room {
     if (!player) return;
     player.connected = false;
     // En la sala de espera quien se va deja de ocupar un lugar.
-    if (this._phase === "lobby") this._players = this._players.filter((p) => p.id !== playerId);
+    if (this._phase === "lobby") {
+      this._players = this._players.filter((p) => p.id !== playerId);
+      if (this._buttonPlayerId === playerId) this._buttonPlayerId = null;
+    }
 
     if (this._hostId === playerId) {
       const next = this._players.find((p) => p.connected);
       if (next) this._hostId = next.id;
     }
     const round = this._round;
-    if (round && round.runnerId === playerId && round.status !== "done") {
+    if (round && (round.runnerId === playerId || round.tapperId === playerId) && round.status !== "done") {
       this.finishRound(round.skip());
     }
   }
@@ -183,6 +195,16 @@ export class Room {
     if (this._phase !== "lobby")
       throw new DomainError("BAD_STATE", "Solo se puede configurar en la sala de espera.");
     this._settings = settings;
+  }
+
+  /** Elige el celular que tendrá el botón (o null para que cada quien use el suyo). */
+  assignButton(byId: string, playerId: string | null): void {
+    this.assertHost(byId);
+    if (this._phase !== "lobby" && this._phase !== "result" && this._phase !== "finished")
+      throw new DomainError("BAD_STATE", "No se puede cambiar durante un turno.");
+    if (playerId !== null && !this.findPlayer(playerId))
+      throw new DomainError("UNKNOWN_PLAYER", "Ese jugador no está en la sala.");
+    this._buttonPlayerId = playerId;
   }
 
   startGame(byId: string, targets: TargetPolicy): void {
@@ -203,7 +225,7 @@ export class Room {
   }
 
   startTimer(playerId: string, now: number): Round {
-    const round = this.assertRunner(playerId);
+    const round = this.assertTapper(playerId);
     round.start(now);
     this._phase = "running";
     return round;
@@ -215,7 +237,7 @@ export class Room {
     scoring: ScoringStrategy,
     clientElapsedMs?: number,
   ): RoundOutcome {
-    const round = this.assertRunner(playerId);
+    const round = this.assertTapper(playerId);
     return this.finishRound(round.stop(now, scoring, clientElapsedMs));
   }
 
@@ -253,10 +275,15 @@ export class Room {
       return;
     }
     this._turnIndex = index;
+    const runnerId = this._turnOrder[index]!;
+    const holder = this._buttonPlayerId ? this.findPlayer(this._buttonPlayerId) : undefined;
+    // Si el celular del botón se cayó, ese turno se juega en el celular de quien le toca.
+    const tapperId = holder?.connected ? holder.id : runnerId;
     this._round = new Round(
       this._history.length + 1,
-      this._turnOrder[index]!,
+      runnerId,
       targets.nextTargetMs(this._settings),
+      tapperId,
     );
     this._phase = "ready";
   }
@@ -279,9 +306,9 @@ export class Room {
       throw new DomainError("NOT_HOST", "Solo el anfitrión puede hacer eso.");
   }
 
-  private assertRunner(playerId: string): Round {
+  private assertTapper(playerId: string): Round {
     const round = this._round;
-    if (!round || round.runnerId !== playerId)
+    if (!round || round.tapperId !== playerId)
       throw new DomainError("NOT_YOUR_TURN", "No es tu turno.");
     return round;
   }

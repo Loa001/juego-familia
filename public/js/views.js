@@ -58,8 +58,16 @@ export function lobby(v) {
       ${stepper("turnsPerPlayer", s.turnsPerPlayer, "Turnos por jugador")}
       ${stepper("minTargetSeconds", s.minTargetSeconds, "Mínimo (segundos)")}
       ${stepper("maxTargetSeconds", s.maxTargetSeconds, "Máximo (segundos)")}
-      <div class="row"><span>Objetivos con decimales (3.7 s)</span>
+      <div class="row"><span>Con centésimas (0.81 s, 4.37 s…)</span>
         <button class="switch ${s.decimalTargets ? "on" : ""}" data-act="decimals" ${isHost ? "" : "disabled"} aria-pressed="${s.decimalTargets}"><i></i></button>
+      </div>
+    </div>
+    <div class="card stack">
+      <h2>📱 Celular del botón</h2>
+      <p class="sub" style="text-align:left">Un solo celular se queda con el botón en todos los turnos: quien juega se acerca y lo toca.</p>
+      <div class="choices">
+        <button class="choice ${v.buttonPlayerId ? "" : "on"}" data-act="button" data-id="" ${isHost ? "" : "disabled"}>Cada quien en el suyo</button>
+        ${v.players.map((p) => `<button class="choice ${v.buttonPlayerId === p.id ? "on" : ""}" data-act="button" data-id="${esc(p.id)}" ${isHost ? "" : "disabled"}>${esc(p.name)}</button>`).join("")}
       </div>
     </div>
     ${
@@ -76,14 +84,22 @@ const progress = (v) =>
 
 const nameOf = (v, id) => v.players.find((p) => p.id === id)?.name ?? "?";
 
+/** Pantalla de quien tiene el botón (su propio turno, o el celular compartido). */
 export function runnerTurn(v) {
   const r = v.round;
   const running = r.status === "running";
+  const own = r.runnerId === v.you;
+  const who = own ? "¡Es tu turno! Cuenta hasta…" : `Turno de ${esc(nameOf(v, r.runnerId))}. Tiene que contar hasta…`;
+  const hint = running
+    ? "🙈 Nadie en este celular ve el reloj. Todos los demás sí…"
+    : own
+      ? "Cuando pienses que pasaron los segundos, toca otra vez."
+      : `${esc(nameOf(v, r.runnerId))} se acerca y toca el botón para empezar, y otra vez para parar.`;
   return `
   <section class="screen">
     ${progress(v)}
     <div class="turn">
-      <div class="who">¡Es tu turno! Cuenta hasta…</div>
+      <div class="who">${who}</div>
       <div class="target">${target(r.targetMs)}<small>seg</small></div>
     </div>
     <div class="tap-zone">
@@ -91,7 +107,25 @@ export function runnerTurn(v) {
         ${running ? `¡YA!<small>toca cuando creas que llegaste</small>` : `EMPEZAR<small>toca y empieza a contar</small>`}
       </button>
     </div>
-    <p class="hint">${running ? "🙈 Tú no ves el reloj. Todos los demás sí…" : "Cuando pienses que pasaron los segundos, toca otra vez."}</p>
+    <p class="hint">${hint}</p>
+  </section>`;
+}
+
+/** Quien juega cuando el botón está en el celular de otro. */
+export function walkTurn(v) {
+  const r = v.round;
+  return `
+  <section class="screen">
+    ${progress(v)}
+    <div class="turn">
+      <div class="who">¡Es tu turno! Cuenta hasta…</div>
+      <div class="target">${target(r.targetMs)}<small>seg</small></div>
+    </div>
+    <div class="card verdict">
+      <div class="emoji">🏃</div>
+      <div class="title">Ve al botón de ${esc(nameOf(v, r.tapperId))}</div>
+      <p class="sub">Toca para empezar, cuenta en tu cabeza y toca otra vez. ${r.status === "running" ? "🙈 ¡Ya está corriendo!" : ""}</p>
+    </div>
   </section>`;
 }
 

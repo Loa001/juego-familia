@@ -17,12 +17,15 @@ export class GameSettings {
     maxTargetSeconds: number,
     decimalTargets = false,
   ) {
-    const ints = [turnsPerPlayer, minTargetSeconds, maxTargetSeconds].every(Number.isInteger);
-    if (!ints) throw new DomainError("INVALID_SETTINGS", "Valores inválidos.");
+    const halves = [minTargetSeconds, maxTargetSeconds].every(
+      (n) => Number.isFinite(n) && Math.abs(n * 2 - Math.round(n * 2)) < 1e-9,
+    );
+    if (!Number.isInteger(turnsPerPlayer) || !halves)
+      throw new DomainError("INVALID_SETTINGS", "Valores inválidos.");
     if (turnsPerPlayer < 1 || turnsPerPlayer > 5)
       throw new DomainError("INVALID_SETTINGS", "Los turnos por jugador van de 1 a 5.");
-    if (minTargetSeconds < 2 || maxTargetSeconds > 30 || minTargetSeconds > maxTargetSeconds)
-      throw new DomainError("INVALID_SETTINGS", "El rango de segundos va de 2 a 30.");
+    if (minTargetSeconds < 0.5 || maxTargetSeconds > 30 || minTargetSeconds > maxTargetSeconds)
+      throw new DomainError("INVALID_SETTINGS", "El rango de segundos va de 0.5 a 30.");
     return new GameSettings(turnsPerPlayer, minTargetSeconds, maxTargetSeconds, decimalTargets === true);
   }
 }

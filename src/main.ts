@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TurnTimeouts } from "./application/TurnTimeouts.js";
 import { AdvanceTurn } from "./application/usecases/AdvanceTurn.js";
+import { AssignButton } from "./application/usecases/AssignButton.js";
 import { BackToLobby } from "./application/usecases/BackToLobby.js";
 import { ConfigureRoom } from "./application/usecases/ConfigureRoom.js";
 import { CreateRoom } from "./application/usecases/CreateRoom.js";
@@ -67,6 +68,7 @@ const createRoom = new CreateRoom(rooms, new RandomRoomCodeGenerator(), ids, eve
 const joinRoom = new JoinRoom(rooms, ids, events);
 const leaveRoom = new LeaveRoom(rooms, timeouts, scheduler, events);
 const configure = new ConfigureRoom(rooms, events);
+const assignButton = new AssignButton(rooms, events);
 const startGame = new StartGame(rooms, targets, events);
 const startTimer = new StartTimer(rooms, clock, scoring, timeouts, events);
 const stopTimer = new StopTimer(rooms, clock, scoring, timeouts, events);
@@ -80,6 +82,7 @@ gatewayRef.current = new WebSocketGateway(
     joinRoom: (i) => joinRoom.execute(i),
     leaveRoom: (i) => leaveRoom.execute(i),
     configure: (i) => configure.execute(i),
+    assignButton: (i) => assignButton.execute(i),
     startGame: (i) => startGame.execute(i),
     startTimer: (i) => startTimer.execute(i),
     stopTimer: (i) => stopTimer.execute(i),

@@ -84,6 +84,12 @@ input.code { text-align: center; letter-spacing: 0.4em; text-transform: uppercas
 .stepper button { width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--card-border); background: var(--card); color: var(--text); font-size: 20px; font-weight: 800; cursor: pointer; }
 .stepper b { min-width: 28px; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; }
 
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { border: 1px solid var(--card-border); background: var(--card); color: var(--text); border-radius: 99px; padding: 9px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+.choice.on { background: var(--grad); border-color: transparent; }
+.choice:disabled { cursor: default; opacity: .75; }
+.choice.on:disabled { opacity: 1; }
+
 /* Partida */
 .turn { text-align: center; }
 .turn .who { color: var(--muted); font-size: 14px; }

@@ -25,6 +25,8 @@ export class Round {
     readonly number: number,
     readonly runnerId: string,
     readonly targetMs: number,
+    /** Quién toca el botón (puede ser otro celular distinto al de quien suma los puntos). */
+    readonly tapperId: string = runnerId,
   ) {}
 
   static restore(
@@ -33,8 +35,9 @@ export class Round {
     targetMs: number,
     startedAt: number | null,
     outcome: RoundOutcome | null,
+    tapperId: string = runnerId,
   ): Round {
-    const round = new Round(number, runnerId, targetMs);
+    const round = new Round(number, runnerId, targetMs, tapperId);
     round._startedAt = startedAt;
     round._outcome = outcome;
     return round;

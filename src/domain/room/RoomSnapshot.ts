@@ -16,6 +16,7 @@ export interface RoomSnapshot {
   round: null | {
     number: number;
     runnerId: string;
+    tapperId?: string;
     targetMs: number;
     startedAt: number | null;
     outcome: RoundOutcome | null;
@@ -23,4 +24,5 @@ export interface RoomSnapshot {
   history: RoundRecord[];
   turnOrder: string[];
   turnIndex: number;
+  buttonPlayerId?: string | null;
 }

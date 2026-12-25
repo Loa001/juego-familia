@@ -44,13 +44,13 @@ export class RandomTargetPolicy implements TargetPolicy {
 
   nextTargetMs(settings: GameSettings): number {
     const { minTargetSeconds: min, maxTargetSeconds: max, decimalTargets } = settings;
-    // Con decimales se trabaja en décimas de segundo (3.7 s, 8.2 s…).
-    const step = decimalTargets ? 10 : 1;
-    const lo = min * step;
-    const hi = max * step;
+    // Con decimales: centésimas (0.81 s, 4.37 s…). Sin ellos: segundos enteros.
+    const unitMs = decimalTargets ? 10 : 1000;
+    const lo = decimalTargets ? Math.round(min * 100) : Math.ceil(min);
+    const hi = decimalTargets ? Math.round(max * 100) : Math.max(lo, Math.floor(max));
     let units = randomInt(lo, hi + 1);
     if (hi > lo && units === this.last) units = units === hi ? lo : units + 1;
     this.last = units;
-    return units * (1000 / step);
+    return units * unitMs;
   }
 }

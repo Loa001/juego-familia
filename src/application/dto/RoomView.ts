@@ -6,6 +6,7 @@ export interface RoomView {
   phase: Room["phase"];
   you: string;
   hostId: string;
+  buttonPlayerId: string | null;
   serverNow: number;
   settings: { turnsPerPlayer: number; minTargetSeconds: number; maxTargetSeconds: number; decimalTargets: boolean };
   players: { id: string; name: string; points: number; connected: boolean }[];
@@ -13,9 +14,10 @@ export interface RoomView {
     number: number;
     total: number;
     runnerId: string;
+    tapperId: string;
     targetMs: number;
     status: "ready" | "running" | "done";
-    /** `null` para el jugador: así no puede calcular el tiempo mirando los datos. */
+    /** `null` para quien juega y para quien toca el botón: así no puede calcular el tiempo mirando los datos. */
     startedAt: number | null;
     outcome: RoundOutcome | null;
   };
@@ -30,6 +32,7 @@ export function toRoomView(room: Room, viewerId: string, now: number): RoomView 
     phase: room.phase,
     you: viewerId,
     hostId: room.hostId,
+    buttonPlayerId: room.buttonPlayerId,
     serverNow: now,
     settings: {
       turnsPerPlayer: room.settings.turnsPerPlayer,
@@ -47,9 +50,13 @@ export function toRoomView(room: Room, viewerId: string, now: number): RoomView 
       number: round.number,
       total: room.totalRounds,
       runnerId: round.runnerId,
+      tapperId: round.tapperId,
       targetMs: round.targetMs,
       status: round.status,
-      startedAt: round.runnerId === viewerId && round.status === "running" ? null : round.startedAt,
+      startedAt:
+        (round.tapperId === viewerId || round.runnerId === viewerId) && round.status === "running"
+          ? null
+          : round.startedAt,
       outcome: round.outcome,
     },
     history: room.history.map((h) => ({ ...h })),

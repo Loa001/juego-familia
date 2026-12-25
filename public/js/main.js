@@ -66,7 +66,7 @@ function onState(next) {
   $("#roomChip").textContent = next.code;
 
   // Evita re-renderizar (y reiniciar animaciones) si nada visible cambió.
-  const key = JSON.stringify([next.phase, next.round && [next.round.number, next.round.status, next.round.targetMs], next.players, next.hostId, next.settings]);
+  const key = JSON.stringify([next.phase, next.round && [next.round.number, next.round.status, next.round.targetMs, next.round.tapperId], next.players, next.hostId, next.settings, next.buttonPlayerId]);
   if (key !== lastKey) {
     lastKey = key;
     render();
@@ -77,18 +77,27 @@ function onState(next) {
     confetti(50);
     sound.fanfare();
   }
-  if (next.round?.status === "running" && !iAmRunner()) startClock();
+  if (next.round?.status === "running" && !isBlind()) startClock();
   else stopClock();
 }
 
-const iAmRunner = () => view?.round?.runnerId === view?.you;
+const isTapper = () => view?.round?.tapperId === view?.you;
+const isRunner = () => view?.round?.runnerId === view?.you;
+/** Quien juega y quien toca el botón no ven el reloj: es a ciegas. */
+const isBlind = () => isTapper() || isRunner();
+
+function turnScreen() {
+  if (isTapper()) return views.runnerTurn(view);
+  if (isRunner()) return views.walkTurn(view);
+  return views.spectatorTurn(view);
+}
 
 function render() {
   if (!view) return renderHome();
   const html = {
     lobby: () => views.lobby(view),
-    ready: () => (iAmRunner() ? views.runnerTurn(view) : views.spectatorTurn(view)),
-    running: () => (iAmRunner() ? views.runnerTurn(view) : views.spectatorTurn(view)),
+    ready: turnScreen,
+    running: turnScreen,
     result: () => views.result(view),
     finished: () => views.finished(view),
   }[view.phase]();
@@ -184,10 +193,15 @@ app.addEventListener("click", async (e) => {
     case "lobby": return send({ type: "lobby" });
     case "react": return send({ type: "react", emoji: el.dataset.emoji });
     case "share": return share();
+    case "button": return send({ type: "button", buttonPlayerId: el.dataset.id || null });
     case "decimals": return send({ type: "configure", ...view.settings, decimalTargets: !view.settings.decimalTargets });
     case "step": {
       const s = { ...view.settings };
-      s[el.dataset.key] += Number(el.dataset.d);
+      // Con centésimas se avanza de medio en medio; sin ellas, de segundo en segundo.
+      const step = s.decimalTargets ? 0.5 : 1;
+      let value = s[el.dataset.key] + Number(el.dataset.d) * (el.dataset.key === "turnsPerPlayer" ? 1 : step);
+      if (el.dataset.key !== "turnsPerPlayer" && !s.decimalTargets) value = Math.round(value);
+      s[el.dataset.key] = Math.max(el.dataset.key === "turnsPerPlayer" ? 1 : 0.5, value);
       if (s.minTargetSeconds > s.maxTargetSeconds) {
         if (el.dataset.key === "minTargetSeconds") s.maxTargetSeconds = s.minTargetSeconds;
         else s.minTargetSeconds = s.maxTargetSeconds;
