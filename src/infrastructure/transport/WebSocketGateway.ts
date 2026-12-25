@@ -11,14 +11,16 @@ import type { RoomRepository } from "../../domain/room/RoomRepository.js";
 export interface GameCommands {
   createRoom(input: { name: string }): Session;
   joinRoom(input: { code: string; name: string; playerId?: string; token?: string }): Session;
-  leaveRoom(input: { code: string; playerId: string }): void;
+  leaveRoom(input: { code: string; playerId: string; permanent?: boolean }): void;
   configure(input: {
     code: string;
     playerId: string;
-    turnsPerPlayer: number;
-    minTargetSeconds: number;
-    maxTargetSeconds: number;
-    decimalTargets: boolean;
+    patch: {
+      turnsPerPlayer?: number;
+      minTargetSeconds?: number;
+      maxTargetSeconds?: number;
+      decimalTargets?: boolean;
+    };
   }): void;
   assignButton(input: { code: string; playerId: string; buttonPlayerId: string | null }): void;
   addGuest(input: { code: string; playerId: string; name: string }): void;
@@ -148,12 +150,15 @@ export class WebSocketGateway implements RoomEvents {
 
     switch (msg.type) {
       case "configure":
+        // Solo viajan los campos que el jugador cambió: nunca se pisan con valores viejos.
         return this.commands.configure({
           ...ctx,
-          turnsPerPlayer: num(msg.turnsPerPlayer),
-          minTargetSeconds: num(msg.minTargetSeconds),
-          maxTargetSeconds: num(msg.maxTargetSeconds),
-          decimalTargets: msg.decimalTargets === true,
+          patch: {
+            ...(msg.turnsPerPlayer !== undefined && { turnsPerPlayer: num(msg.turnsPerPlayer) }),
+            ...(msg.minTargetSeconds !== undefined && { minTargetSeconds: num(msg.minTargetSeconds) }),
+            ...(msg.maxTargetSeconds !== undefined && { maxTargetSeconds: num(msg.maxTargetSeconds) }),
+            ...(typeof msg.decimalTargets === "boolean" && { decimalTargets: msg.decimalTargets }),
+          },
         });
       case "button":
         return this.commands.assignButton({
@@ -171,7 +176,7 @@ export class WebSocketGateway implements RoomEvents {
       case "leave":
         // Salida voluntaria: se da de baja y este socket ya no pertenece a la sala.
         conn.session = null;
-        this.commands.leaveRoom(ctx);
+        this.commands.leaveRoom({ ...ctx, permanent: true });
         this.send(conn.socket, { type: "left" });
         return;
       case "start":

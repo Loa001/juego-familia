@@ -6,6 +6,7 @@ export interface RoomSnapshot {
   code: string;
   phase: Phase;
   hostId: string;
+  ownerId?: string;
   settings: {
     turnsPerPlayer: number;
     minTargetSeconds: number;

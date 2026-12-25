@@ -169,7 +169,8 @@ export function useGame() {
         sessionRef.current = { code, name, ...(same && { playerId: same.playerId, token: same.token }) };
         send({ type: "join", code, name, playerId: same?.playerId, token: same?.token });
       },
-      configure: (s: Settings) => send({ type: "configure", ...s }),
+      /** Solo se envían los campos cambiados: así dos cambios (o dos dispositivos) no se pisan. */
+      configure: (patch: Partial<Settings>) => send({ type: "configure", ...patch }),
       setButton: (buttonPlayerId: string | null) => send({ type: "button", buttonPlayerId }),
       addGuest: (name: string) => send({ type: "add-guest", name }),
       removeGuest: (guestId: string) => send({ type: "remove-guest", guestId }),

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Game, Settings } from "../state/useGame";
 import type { RoomView } from "../types";
 import { PlayerRow } from "./Chrome";
@@ -25,25 +25,52 @@ type NumericKey = "turnsPerPlayer" | "minTargetSeconds" | "maxTargetSeconds";
 /** Siguiente valor al pulsar − o +. Con centésimas: de 0.1 en 0.1 bajo 1 s y de 0.5 en 0.5 arriba. */
 function stepped(settings: Settings, key: NumericKey, dir: 1 | -1): number {
   const current = settings[key];
-  if (key === "turnsPerPlayer") return Math.max(1, current + dir);
-  if (!settings.decimalTargets) return Math.max(1, Math.round(current) + dir);
+  // Los mismos topes que valida el servidor: si no, la pantalla mostraría valores que no se guardan.
+  if (key === "turnsPerPlayer") return Math.min(5, Math.max(1, current + dir));
+  if (!settings.decimalTargets) return Math.min(30, Math.max(1, Math.round(current) + dir));
   const step = dir < 0 ? (current <= 1 ? 0.1 : 0.5) : current < 1 ? 0.1 : 0.5;
-  return Math.max(0.1, Math.round((current + dir * step) * 10) / 10);
+  return Math.min(30, Math.max(0.1, Math.round((current + dir * step) * 10) / 10));
 }
 
 export function Lobby({ view: v, game }: { view: RoomView; game: Game }) {
   const isHost = v.you === v.hostId;
-  const s = v.settings;
   const [guest, setGuest] = useState("");
 
+  // Cambios propios aún sin confirmar por el servidor: se ven al instante y los toques seguidos
+  // se acumulan (si no, cada toque partiría del valor viejo y se perderían cambios).
+  const [pending, setPending] = useState<Partial<Settings>>({});
+  const expire = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const server = v.settings;
+  const s: Settings = { ...server, ...pending };
+
+  useEffect(() => {
+    // Lo que el servidor ya confirmó deja de estar pendiente.
+    setPending((cur) => {
+      const keys = Object.keys(cur) as (keyof Settings)[];
+      const rest = keys.filter((k) => cur[k] !== server[k]);
+      return rest.length === keys.length ? cur : Object.fromEntries(rest.map((k) => [k, cur[k]]));
+    });
+  }, [server]);
+  useEffect(() => () => clearTimeout(expire.current), []);
+
+  const apply = (patch: Partial<Settings>) => {
+    setPending((cur) => ({ ...cur, ...patch }));
+    game.configure(patch);
+    // Si otro dispositivo cambió lo mismo después, mandan los datos del servidor.
+    clearTimeout(expire.current);
+    expire.current = setTimeout(() => setPending({}), 2500);
+  };
+
   const change = (key: NumericKey, dir: 1 | -1) => {
-    const next: Settings = { ...s, [key]: stepped(s, key, dir) };
+    const patch: Partial<Settings> = { [key]: stepped(s, key, dir) };
     // Mantener mínimo ≤ máximo moviendo el otro extremo.
-    if (next.minTargetSeconds > next.maxTargetSeconds) {
-      if (key === "minTargetSeconds") next.maxTargetSeconds = next.minTargetSeconds;
-      else next.minTargetSeconds = next.maxTargetSeconds;
+    const min = patch.minTargetSeconds ?? s.minTargetSeconds;
+    const max = patch.maxTargetSeconds ?? s.maxTargetSeconds;
+    if (min > max) {
+      if (key === "minTargetSeconds") patch.maxTargetSeconds = min;
+      else patch.minTargetSeconds = max;
     }
-    game.configure(next);
+    apply(patch);
   };
 
   const addGuest = () => {
@@ -75,7 +102,7 @@ export function Lobby({ view: v, game }: { view: RoomView; game: Game }) {
               p={p}
               view={v}
               extra={
-                isHost && p.local ? (
+                isHost && (p.local || (!p.connected && p.id !== v.hostId)) ? (
                   <button className="x" aria-label="Quitar" onClick={() => game.removeGuest(p.id)}>
                     ✕
                   </button>
@@ -107,6 +134,7 @@ export function Lobby({ view: v, game }: { view: RoomView; game: Game }) {
 
       <div className="card settings">
         <h2>Reglas</h2>
+        {!isHost && <p className="sub" style={{ textAlign: "left" }}>🔒 Solo el anfitrión ({v.players.find((p) => p.id === v.hostId)?.name}) cambia las reglas.</p>}
         <Stepper label="Turnos por jugador" value={s.turnsPerPlayer} disabled={!isHost} onStep={(d) => change("turnsPerPlayer", d)} />
         <Stepper label="Mínimo (segundos)" value={s.minTargetSeconds} disabled={!isHost} onStep={(d) => change("minTargetSeconds", d)} />
         <Stepper label="Máximo (segundos)" value={s.maxTargetSeconds} disabled={!isHost} onStep={(d) => change("maxTargetSeconds", d)} />
@@ -116,7 +144,7 @@ export function Lobby({ view: v, game }: { view: RoomView; game: Game }) {
             className={`switch ${s.decimalTargets ? "on" : ""}`}
             disabled={!isHost}
             aria-pressed={s.decimalTargets}
-            onClick={() => game.configure({ ...s, decimalTargets: !s.decimalTargets })}
+            onClick={() => apply({ decimalTargets: !s.decimalTargets })}
           >
             <i />
           </button>

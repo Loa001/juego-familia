@@ -14,9 +14,9 @@ export class LeaveRoom {
     private readonly events: RoomEvents,
   ) {}
 
-  execute(input: { code: string; playerId: string }): void {
+  execute(input: { code: string; playerId: string; permanent?: boolean }): void {
     const room = requireRoom(this.rooms, input.code);
-    room.disconnect(input.playerId);
+    room.disconnect(input.playerId, input.permanent);
     if (room.round?.status !== "running") this.timeouts.cancel(room.code.value);
 
     if (room.isEmpty) {

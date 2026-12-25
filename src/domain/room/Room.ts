@@ -26,6 +26,8 @@ export class Room {
   private _phase: Phase = "lobby";
   private _players: Player[] = [];
   private _hostId: string;
+  /** Quien creó la sala: si el cargo pasó a otro por una desconexión, lo recupera al volver. */
+  private _ownerId: string;
   private _round: Round | null = null;
   private _history: RoundRecord[] = [];
   private _turnOrder: string[] = [];
@@ -40,6 +42,7 @@ export class Room {
   ) {
     this._players.push(host);
     this._hostId = host.id;
+    this._ownerId = host.id;
   }
 
   static create(code: RoomCode, host: Player, settings = GameSettings.DEFAULT): Room {
@@ -53,6 +56,7 @@ export class Room {
       code: this.code.value,
       phase: this._phase,
       hostId: this._hostId,
+      ownerId: this._ownerId,
       settings: {
         turnsPerPlayer: s.turnsPerPlayer,
         minTargetSeconds: s.minTargetSeconds,
@@ -98,6 +102,7 @@ export class Room {
     );
     room._players = players;
     room._hostId = snap.hostId;
+    room._ownerId = snap.ownerId ?? players[0]!.id;
     room._history = [...snap.history];
     room._turnOrder = [...snap.turnOrder];
     room._turnIndex = snap.turnIndex;
@@ -183,12 +188,15 @@ export class Room {
     this.join(guest);
   }
 
+  /** Quita a un jugador sin celular o a uno que ya no está conectado. */
   removeGuest(byId: string, guestId: string): void {
     this.assertHost(byId);
     if (this._phase !== "lobby")
       throw new DomainError("BAD_STATE", "Solo se pueden quitar jugadores en la sala de espera.");
-    if (!this.findPlayer(guestId)?.local)
+    const target = this.findPlayer(guestId);
+    if (!target || target.id === this._hostId || (!target.local && target.connected))
       throw new DomainError("UNKNOWN_PLAYER", "Ese jugador no se puede quitar.");
+    if (this._buttonPlayerId === guestId) this._buttonPlayerId = null;
     this._players = this._players.filter((p) => p.id !== guestId);
   }
 
@@ -204,15 +212,25 @@ export class Room {
     if (!player || player.token !== token)
       throw new DomainError("UNKNOWN_PLAYER", "No te encontramos en esta sala.");
     player.connected = true;
+    this.restoreOwner(player);
     return player;
   }
 
-  disconnect(playerId: string): void {
+  /** Si el creador de la sala vuelve, recupera el cargo de anfitrión. */
+  private restoreOwner(player: Player): void {
+    if (player.id === this._ownerId) this._hostId = player.id;
+  }
+
+  /**
+   * Se cayó la conexión de un jugador. Con `permanent` (salió a propósito) en la sala de espera
+   * se le quita su lugar; si solo se bloqueó el celular, conserva su lugar y su cargo.
+   */
+  disconnect(playerId: string, permanent = false): void {
     const player = this.findPlayer(playerId);
     if (!player || player.local) return;
     player.connected = false;
-    // En la sala de espera quien se va deja de ocupar un lugar.
-    if (this._phase === "lobby") {
+    // En la sala de espera, quien se va a propósito deja de ocupar un lugar.
+    if (this._phase === "lobby" && permanent) {
       this._players = this._players.filter((p) => p.id !== playerId);
       if (this._buttonPlayerId === playerId) this._buttonPlayerId = null;
     }
@@ -228,11 +246,12 @@ export class Room {
   }
 
   // ── Partida ────────────────────────────────────────────────────────────────
-  configure(byId: string, settings: GameSettings): void {
+  /** Aplica solo los campos cambiados sobre las reglas *actuales* (así dos cambios no se pisan). */
+  configure(byId: string, patch: Parameters<GameSettings["with"]>[0]): void {
     this.assertHost(byId);
     if (this._phase !== "lobby")
       throw new DomainError("BAD_STATE", "Solo se puede configurar en la sala de espera.");
-    this._settings = settings;
+    this._settings = this._settings.with(patch);
   }
 
   /** Elige el celular que tendrá el botón (o null para que cada quien use el suyo). */
@@ -313,7 +332,10 @@ export class Room {
     const found = this._players.find(
       (p) => !p.local && !p.connected && p.name.value.toLowerCase() === name.trim().toLowerCase(),
     );
-    if (found) found.connected = true;
+    if (found) {
+      found.connected = true;
+      this.restoreOwner(found);
+    }
     return found;
   }
 

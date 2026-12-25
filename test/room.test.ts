@@ -194,6 +194,42 @@ describe("apuestas, saltar turno y volver", () => {
   });
 });
 
+describe("anfitrión y conexión en la sala de espera", () => {
+  it("un celular bloqueado no pierde su lugar y el creador recupera el cargo al volver", () => {
+    const room = newRoom();
+    room.disconnect("ana"); // se bloqueó el celular
+    expect(room.findPlayer("ana")?.connected).toBe(false);
+    expect(room.hostId).toBe("beto"); // mientras tanto la sala sigue con anfitrión
+    room.reconnect("ana", "t-ana");
+    expect(room.hostId).toBe("ana");
+    expect(() => room.configure("ana", { turnsPerPlayer: 3 })).not.toThrow();
+  });
+
+  it("salir a propósito sí libera el lugar; el anfitrión puede quitar a un desconectado", () => {
+    const room = newRoom();
+    room.join(player("caro"));
+    room.disconnect("caro", true);
+    expect(room.findPlayer("caro")).toBeUndefined();
+    room.disconnect("beto");
+    room.removeGuest("ana", "beto");
+    expect(room.findPlayer("beto")).toBeUndefined();
+  });
+});
+
+describe("configuración por campos", () => {
+  it("dos cambios distintos no se pisan aunque lleguen con datos viejos", () => {
+    const room = newRoom();
+    room.configure("ana", { turnsPerPlayer: 4 }); // dispositivo 1
+    room.configure("ana", { maxTargetSeconds: 12 }); // dispositivo 2 (no sabía lo anterior)
+    expect(room.settings).toMatchObject({ turnsPerPlayer: 4, minTargetSeconds: 3, maxTargetSeconds: 12 });
+  });
+
+  it("valida el resultado completo (mínimo ≤ máximo)", () => {
+    const room = newRoom();
+    expect(() => room.configure("ana", { minTargetSeconds: 20 })).toThrow(DomainError);
+  });
+});
+
 describe("jugadores sin celular", () => {
   const guest = (id: string) => new Player(id, `t-${id}`, PlayerName.from(id), true);
 

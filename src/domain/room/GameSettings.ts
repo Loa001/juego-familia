@@ -11,6 +11,21 @@ export class GameSettings {
 
   static readonly DEFAULT = new GameSettings(2, 3, 10, false);
 
+  /** Copia con solo los campos indicados cambiados (el resto se conserva y se vuelve a validar). */
+  with(patch: Partial<{
+    turnsPerPlayer: number;
+    minTargetSeconds: number;
+    maxTargetSeconds: number;
+    decimalTargets: boolean;
+  }>): GameSettings {
+    return GameSettings.create(
+      patch.turnsPerPlayer ?? this.turnsPerPlayer,
+      patch.minTargetSeconds ?? this.minTargetSeconds,
+      patch.maxTargetSeconds ?? this.maxTargetSeconds,
+      patch.decimalTargets ?? this.decimalTargets,
+    );
+  }
+
   static create(
     turnsPerPlayer: number,
     minTargetSeconds: number,
