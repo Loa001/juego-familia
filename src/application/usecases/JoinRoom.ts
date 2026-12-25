@@ -30,6 +30,14 @@ export class JoinRoom {
       return { code: room.code.value, playerId: player.id, token: player.token };
     }
 
+    // ¿Salió y vuelve con el mismo nombre (o perdió su sesión)? Recupera su lugar.
+    const returning = room.reclaim(PlayerName.from(input.name).value);
+    if (returning) {
+      this.rooms.save(room);
+      this.events.roomChanged(room.code);
+      return { code: room.code.value, playerId: returning.id, token: returning.token };
+    }
+
     const player = new Player(this.ids.next(), this.ids.next(), PlayerName.from(input.name));
     room.join(player);
     this.rooms.save(room);

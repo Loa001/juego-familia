@@ -13,6 +13,7 @@ let rafId = 0;
 let lastKey = "";
 let pendingJoin = null; // mensaje a reintentar al reconectar
 let refocusGuest = false;
+let wakeLock = null;
 let tapStartedAt = null; // performance.now() del primer toque: mide sin latencia de red
 
 const urlCode = (new URLSearchParams(location.search).get("sala") ?? "").toUpperCase();
@@ -37,6 +38,9 @@ const socket = new GameSocket({
       case "state":
         onState(msg.view);
         break;
+      case "left":
+        leaveLocally();
+        break;
       case "reaction":
         floatEmoji(msg.emoji);
         break;
@@ -53,7 +57,31 @@ const socket = new GameSocket({
   },
 });
 socket.connect();
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && socket.nudge());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  socket.nudge();
+  keepAwake();
+});
+
+/** Evita que el celular apague la pantalla a mitad de un turno. */
+async function keepAwake() {
+  try {
+    if (!view || (wakeLock && !wakeLock.released)) return;
+    wakeLock = await navigator.wakeLock?.request("screen");
+  } catch {
+    /* no disponible: no pasa nada */
+  }
+}
+
+function leaveLocally() {
+  stopClock();
+  wakeLock?.release?.().catch?.(() => {});
+  wakeLock = null;
+  sessionStore.clear();
+  session = null;
+  history.replaceState(null, "", "/");
+  renderHome();
+}
 
 // ── Estado → pantalla ────────────────────────────────────────────────────────
 function onState(next) {
@@ -62,10 +90,12 @@ function onState(next) {
   view = next;
 
   $("#topbar").hidden = false;
+  keepAwake();
+  if (prev && prev.hostId !== next.hostId && next.hostId === next.you) toast("Ahora eres el anfitrión 👑");
   $("#roomChip").textContent = next.code;
 
   // Evita re-renderizar (y reiniciar animaciones) si nada visible cambió.
-  const key = JSON.stringify([next.phase, next.round && [next.round.number, next.round.status, next.round.targetMs, next.round.tapperId], next.players, next.hostId, next.settings, next.buttonPlayerId]);
+  const key = JSON.stringify([next.phase, next.round && [next.round.number, next.round.status, next.round.targetMs, next.round.tapperId, next.round.myBet], next.players, next.hostId, next.settings, next.buttonPlayerId]);
   if (key !== lastKey) {
     lastKey = key;
     render();
@@ -167,6 +197,8 @@ app.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   navigator.vibrate?.(25);
   if (tap.dataset.act === "stop") {
+    // Un doble toque accidental al empezar no debe contar como "parar".
+    if (tapStartedAt != null && performance.now() - tapStartedAt < 250) return;
     // El celular mide el intervalo entre sus dos toques con un reloj monótono (sin red).
     const elapsedMs = tapStartedAt == null ? undefined : Math.round(performance.now() - tapStartedAt);
     tapStartedAt = null;
@@ -191,6 +223,8 @@ app.addEventListener("click", async (e) => {
     case "react": return send({ type: "react", emoji: el.dataset.emoji });
     case "share": return share();
     case "addGuest": return addGuest();
+    case "skip": return confirm("¿Saltar este turno?") && send({ type: "skip" });
+    case "bet": return send({ type: "bet", side: el.dataset.side });
     case "removeGuest": return send({ type: "remove-guest", guestId: el.dataset.id });
     case "button": return send({ type: "button", buttonPlayerId: el.dataset.id || null });
     case "decimals": return send({ type: "configure", ...view.settings, decimalTargets: !view.settings.decimalTargets });
@@ -228,6 +262,11 @@ function addGuest() {
 }
 
 $("#roomChip").addEventListener("click", share);
+$("#leave").addEventListener("click", () => {
+  const isHost = view?.you === view?.hostId;
+  const warn = isHost ? "Eres el anfitrión: la sala pasará a otra persona." : "Podrás volver con el mismo código y tu nombre.";
+  if (confirm(`¿Salir de la sala?\n${warn}`)) send({ type: "leave" });
+});
 
 async function share() {
   const url = `${location.origin}/?sala=${view.code}`;

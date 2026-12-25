@@ -20,6 +20,7 @@ export interface RoomSnapshot {
     targetMs: number;
     startedAt: number | null;
     outcome: RoundOutcome | null;
+    bets?: Record<string, "short" | "over">;
   };
   history: RoundRecord[];
   turnOrder: string[];

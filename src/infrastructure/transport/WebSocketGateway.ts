@@ -23,6 +23,8 @@ export interface GameCommands {
   assignButton(input: { code: string; playerId: string; buttonPlayerId: string | null }): void;
   addGuest(input: { code: string; playerId: string; name: string }): void;
   removeGuest(input: { code: string; playerId: string; guestId: string }): void;
+  skipTurn(input: { code: string; playerId: string }): void;
+  placeBet(input: { code: string; playerId: string; side: "short" | "over" }): void;
   startGame(input: { code: string; playerId: string }): void;
   startTimer(input: { code: string; playerId: string }): void;
   stopTimer(input: { code: string; playerId: string; clientElapsedMs?: number }): void;
@@ -162,6 +164,16 @@ export class WebSocketGateway implements RoomEvents {
         return this.commands.addGuest({ ...ctx, name: str(msg.name) });
       case "remove-guest":
         return this.commands.removeGuest({ ...ctx, guestId: str(msg.guestId) });
+      case "skip":
+        return this.commands.skipTurn(ctx);
+      case "bet":
+        return this.commands.placeBet({ ...ctx, side: msg.side === "over" ? "over" : "short" });
+      case "leave":
+        // Salida voluntaria: se da de baja y este socket ya no pertenece a la sala.
+        conn.session = null;
+        this.commands.leaveRoom(ctx);
+        this.send(conn.socket, { type: "left" });
+        return;
       case "start":
         return this.commands.startGame(ctx);
       case "timer-start":

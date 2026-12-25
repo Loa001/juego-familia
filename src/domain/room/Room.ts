@@ -1,6 +1,6 @@
 import { DomainError } from "../shared/DomainError.js";
 import { GameSettings } from "./GameSettings.js";
-import { Round, type RoundOutcome } from "./Round.js";
+import { Round, type BetSide, type RoundOutcome } from "./Round.js";
 import type { ScoringStrategy } from "./ScoringStrategy.js";
 import type { TargetPolicy } from "./TargetPolicy.js";
 import { Player } from "./Player.js";
@@ -21,6 +21,7 @@ export interface RoundRecord {
 export class Room {
   static readonly MAX_PLAYERS = 12;
   static readonly MIN_PLAYERS_TO_START = 2;
+  static readonly BET_POINTS = 150;
 
   private _phase: Phase = "lobby";
   private _players: Player[] = [];
@@ -72,6 +73,7 @@ export class Room {
         targetMs: this._round.targetMs,
         startedAt: this._round.startedAt,
         outcome: this._round.outcome,
+        bets: Object.fromEntries(this._round.bets),
       },
       history: [...this._history],
       turnOrder: [...this._turnOrder],
@@ -111,6 +113,7 @@ export class Room {
         wasRunning ? null : snap.round.startedAt,
         snap.round.outcome,
         snap.round.tapperId ?? snap.round.runnerId,
+        snap.round.bets ?? {},
       );
       if (wasRunning) room._phase = "ready";
     }
@@ -138,6 +141,12 @@ export class Room {
   }
   get buttonPlayerId(): string | null {
     return this._buttonPlayerId;
+  }
+  /** Quién juega después del turno actual (para avisarlo en el resultado). */
+  get nextRunnerId(): string | null {
+    for (let i = this._turnIndex + 1; i < this._turnOrder.length; i++)
+      if (this.canPlay(this._turnOrder[i]!)) return this._turnOrder[i]!;
+    return null;
   }
   get totalRounds(): number {
     return this._turnOrder.length;
@@ -280,6 +289,34 @@ export class Room {
     return this.finishRound(round.stop(now, scoring));
   }
 
+  /** El anfitrión salta un turno atascado (alguien se durmió, se fue a la cocina…). */
+  skipTurn(byId: string): RoundOutcome {
+    this.assertHost(byId);
+    const round = this._round;
+    if (!round || round.status === "done") throw new DomainError("BAD_STATE", "No hay un turno en curso.");
+    return this.finishRound(round.skip());
+  }
+
+  placeBet(playerId: string, side: BetSide): void {
+    const round = this._round;
+    if (!round || this._phase !== "ready")
+      throw new DomainError("BAD_STATE", "Las apuestas se cierran cuando empieza el reloj.");
+    const player = this.findPlayer(playerId);
+    if (!player || player.local) throw new DomainError("UNKNOWN_PLAYER", "No puedes apostar.");
+    if (playerId === round.runnerId || playerId === round.tapperId)
+      throw new DomainError("NOT_ALLOWED", "Quien juega no puede apostar.");
+    round.placeBet(playerId, side);
+  }
+
+  /** Si alguien vuelve a entrar con su nombre mientras estaba desconectado, recupera su lugar. */
+  reclaim(name: string): Player | undefined {
+    const found = this._players.find(
+      (p) => !p.local && !p.connected && p.name.value.toLowerCase() === name.trim().toLowerCase(),
+    );
+    if (found) found.connected = true;
+    return found;
+  }
+
   advance(byId: string, targets: TargetPolicy): void {
     this.assertHost(byId);
     if (this._phase !== "result") throw new DomainError("BAD_STATE", "Aún no termina el turno.");
@@ -297,11 +334,7 @@ export class Room {
   // ── Internos ───────────────────────────────────────────────────────────────
   private beginNextRound(targets: TargetPolicy): void {
     let index = this._turnIndex + 1;
-    const canPlay = (id: string) => {
-      const p = this.findPlayer(id);
-      return !!p?.connected && (!p.local || !!this.buttonHolder);
-    };
-    while (index < this._turnOrder.length && !canPlay(this._turnOrder[index]!)) index++;
+    while (index < this._turnOrder.length && !this.canPlay(this._turnOrder[index]!)) index++;
 
     if (index >= this._turnOrder.length) {
       this._phase = "finished";
@@ -322,9 +355,15 @@ export class Room {
     this._phase = "ready";
   }
 
+  private canPlay(id: string): boolean {
+    const p = this.findPlayer(id);
+    return !!p?.connected && (!p.local || !!this.buttonHolder);
+  }
+
   private finishRound(outcome: RoundOutcome): RoundOutcome {
     const round = this._round!;
     this.findPlayer(round.runnerId)?.addPoints(outcome.points);
+    for (const id of round.betWinners()) this.findPlayer(id)?.addPoints(Room.BET_POINTS);
     this._history.push({
       number: round.number,
       runnerId: round.runnerId,

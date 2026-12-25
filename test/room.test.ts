@@ -139,6 +139,46 @@ describe("Room", () => {
   });
 });
 
+describe("apuestas, saltar turno y volver", () => {
+  const threePlayers = () => {
+    const room = newRoom(1);
+    room.join(player("caro"));
+    return room;
+  };
+
+  it("los espectadores apuestan antes de empezar y los que aciertan suman puntos", () => {
+    const room = threePlayers();
+    room.startGame("ana", fixed4s);
+    expect(() => room.placeBet("ana", "over")).toThrow(/Quien juega/);
+    room.placeBet("beto", "over");
+    room.placeBet("caro", "short");
+    room.startTimer("ana", 0);
+    expect(() => room.placeBet("beto", "short")).toThrow(/cierran/);
+    room.stopTimer("ana", 4500, scoring); // se pasó
+    expect(room.round?.betWinners()).toEqual(["beto"]);
+    expect(room.findPlayer("beto")?.points).toBe(Room.BET_POINTS);
+    expect(room.findPlayer("caro")?.points).toBe(0);
+  });
+
+  it("el anfitrión puede saltar un turno atascado", () => {
+    const room = newRoom();
+    room.startGame("ana", fixed4s);
+    expect(() => room.skipTurn("beto")).toThrow(/anfitrión/);
+    expect(room.skipTurn("ana").kind).toBe("skipped");
+    expect(room.phase).toBe("result");
+    expect(room.nextRunnerId).toBe("beto");
+  });
+
+  it("quien salió recupera su lugar al entrar con su nombre", () => {
+    const room = newRoom();
+    room.startGame("ana", fixed4s);
+    room.disconnect("beto");
+    expect(room.reclaim("BETO")?.id).toBe("beto");
+    expect(room.findPlayer("beto")?.connected).toBe(true);
+    expect(room.reclaim("beto")).toBeUndefined(); // ya está conectado
+  });
+});
+
 describe("jugadores sin celular", () => {
   const guest = (id: string) => new Player(id, `t-${id}`, PlayerName.from(id), true);
 

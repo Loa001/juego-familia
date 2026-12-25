@@ -94,6 +94,12 @@ const progress = (v) =>
 
 const nameOf = (v, id) => v.players.find((p) => p.id === id)?.name ?? "?";
 
+/** Herramientas del anfitrión durante un turno (por si alguien se atasca). */
+const hostTools = (v) =>
+  v.you === v.hostId
+    ? `<div class="hosttools"><button class="btn ghost small" data-act="skip">⏭ Saltar turno</button></div>`
+    : "";
+
 /** Pantalla de quien tiene el botón (su propio turno, o el celular compartido). */
 export function runnerTurn(v) {
   const r = v.round;
@@ -118,6 +124,7 @@ export function runnerTurn(v) {
       </button>
     </div>
     <p class="hint">${hint}</p>
+    ${hostTools(v)}
   </section>`;
 }
 
@@ -136,7 +143,25 @@ export function walkTurn(v) {
       <div class="title">Ve al botón de ${esc(nameOf(v, r.tapperId))}</div>
       <p class="sub">Toca para empezar, cuenta en tu cabeza y toca otra vez. ${r.status === "running" ? "🙈 ¡Ya está corriendo!" : ""}</p>
     </div>
+    ${hostTools(v)}
   </section>`;
+}
+
+const SIDE = { short: "🐢 Se queda corto", over: "🔥 Se pasa" };
+
+function betBox(v, running) {
+  const me = v.players.find((p) => p.id === v.you);
+  if (!me || me.local) return "";
+  const r = v.round;
+  if (running)
+    return r.myBet ? `<p class="betline">🎲 Tu apuesta: ${SIDE[r.myBet]}</p>` : `<p class="hint">🎲 Las apuestas ya cerraron</p>`;
+  return `
+    <div class="card stack">
+      <p class="sub">🎲 Apuesta antes de que empiece: ¿se pasa o se queda corto? (+${r.betPoints} si aciertas)</p>
+      <div class="bets">${["short", "over"]
+        .map((s) => `<button class="choice ${r.myBet === s ? "on" : ""}" data-act="bet" data-side="${s}">${SIDE[s]}</button>`)
+        .join("")}</div>
+    </div>`;
 }
 
 export function spectatorTurn(v) {
@@ -155,10 +180,12 @@ export function spectatorTurn(v) {
       <div class="meter"><div class="fill" id="fill"></div><div class="mark" id="mark" style="left:${(100 / 1.5).toFixed(2)}%"></div></div>
       <p class="hint">${running ? `${esc(youRun)} está contando a ciegas 😈` : `Esperando a que ${esc(youRun)} toque…`}</p>
     </div>
+    ${betBox(v, running)}
     <div>
       <p class="sub" style="margin-bottom:8px">Distráelo 😈</p>
       <div class="reactions">${EMOJIS.map((e) => `<button data-act="react" data-emoji="${e}">${e}</button>`).join("")}</div>
     </div>
+    ${hostTools(v)}
   </section>`;
 }
 
@@ -171,6 +198,13 @@ function verdictFor(o) {
   if (e <= 400) return { emoji: "😎", title: "¡Muy cerca!" };
   if (e <= 1000) return { emoji: "🙂", title: "Nada mal" };
   return { emoji: "🥴", title: "Uy… lejos" };
+}
+
+function betSummary(v) {
+  const bets = v.round.bets ?? [];
+  if (!bets.length) return "";
+  const winners = bets.filter((b) => b.correct).map((b) => esc(nameOf(v, b.playerId)));
+  return `<p class="betline">🎲 ${winners.length ? `Acertaron: ${winners.join(", ")} (+${v.round.betPoints})` : "Nadie acertó la apuesta"}</p>`;
 }
 
 export function result(v) {
@@ -199,8 +233,10 @@ export function result(v) {
       <div class="delta" style="color:${Math.abs(diff) <= 150 ? "var(--mint)" : "var(--amber)"}">${diff >= 0 ? "+" : "−"}${seconds(Math.abs(diff), 3)} s ${diff > 0 ? "(se pasó)" : diff < 0 ? "(se quedó corto)" : ""}</div>`
     }
     <div class="points">+${o.points}</div>
+    ${betSummary(v)}
     <div class="card stack"><ul class="players">${ranked
       .map((p) => playerRow(p, v, `<span class="pts">${p.points}</span>`)).join("")}</ul></div>
+    ${v.nextRunnerId ? `<p class="sub">Sigue: <b>${esc(nameOf(v, v.nextRunnerId))}</b></p>` : ""}
     ${
       isHost
         ? `<button class="btn" data-act="next">${last ? "Ver resultados 🏆" : "Siguiente turno"}</button>`
