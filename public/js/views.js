@@ -192,11 +192,12 @@ export function spectatorTurn(v) {
 function verdictFor(o) {
   if (o.kind === "skipped") return { emoji: "👋", title: "Turno saltado", color: "" };
   if (o.kind === "timeout") return { emoji: "😴", title: "¡Te dormiste!" };
-  const e = o.errorMs;
-  if (e <= 30) return { emoji: "🎯", title: "¡PERFECTO!" };
-  if (e <= 150) return { emoji: "🔥", title: "¡Increíble!" };
-  if (e <= 400) return { emoji: "😎", title: "¡Muy cerca!" };
-  if (e <= 1000) return { emoji: "🙂", title: "Nada mal" };
+  // Los puntos ya tienen en cuenta el tamaño del objetivo (1250+ = bonus de precisión).
+  const p = o.points;
+  if (p >= 1250) return { emoji: "🎯", title: "¡PERFECTO!" };
+  if (p >= 900) return { emoji: "🔥", title: "¡Increíble!" };
+  if (p >= 700) return { emoji: "😎", title: "¡Muy cerca!" };
+  if (p >= 400) return { emoji: "🙂", title: "Nada mal" };
   return { emoji: "🥴", title: "Uy… lejos" };
 }
 
@@ -230,7 +231,7 @@ export function result(v) {
         <div class="card"><div class="n">${seconds(r.targetMs, 2)}</div><div class="l">objetivo</div></div>
         <div class="card"><div class="n">${seconds(o.elapsedMs, 2)}</div><div class="l">contó</div></div>
       </div>
-      <div class="delta" style="color:${Math.abs(diff) <= 150 ? "var(--mint)" : "var(--amber)"}">${diff >= 0 ? "+" : "−"}${seconds(Math.abs(diff), 3)} s ${diff > 0 ? "(se pasó)" : diff < 0 ? "(se quedó corto)" : ""}</div>`
+      <div class="delta" style="color:${o.points >= 900 ? "var(--mint)" : "var(--amber)"}">${diff >= 0 ? "+" : "−"}${seconds(Math.abs(diff), 3)} s ${diff > 0 ? "(se pasó)" : diff < 0 ? "(se quedó corto)" : ""}</div>`
     }
     <div class="points">+${o.points}</div>
     ${betSummary(v)}
@@ -253,7 +254,7 @@ export function finished(v) {
     p ? `<div class="slot"><div class="nm">${esc(p.name)}</div><div class="block">${medal}</div><div class="pts" style="color:var(--amber);font-weight:800">${p.points}</div></div>` : "";
   const best = v.history
     .filter((h) => h.outcome.errorMs != null)
-    .sort((a, b) => a.outcome.errorMs - b.outcome.errorMs)[0];
+    .sort((a, b) => a.outcome.errorMs / a.targetMs - b.outcome.errorMs / b.targetMs)[0];
   return `
   <section class="screen">
     <div class="verdict"><div class="emoji">🏆</div><div class="title">¡Ganó ${esc(first.name)}!</div></div>

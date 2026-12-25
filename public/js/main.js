@@ -321,10 +321,10 @@ function confetti(n) {
 
 function celebrate(v) {
   const o = v.round.outcome;
-  if (o.kind === "played" && o.errorMs <= 150) confetti(o.errorMs <= 30 ? 60 : 24);
-  if (o.kind === "played") (o.errorMs <= 30 ? sound.perfect : o.errorMs <= 400 ? sound.good : sound.bad)();
+  if (o.kind === "played" && o.points >= 900) confetti(o.points >= 1250 ? 60 : 24);
+  if (o.kind === "played") (o.points >= 1250 ? sound.perfect : o.points >= 700 ? sound.good : sound.bad)();
   else sound.bad();
   if (o.kind !== "played") app.classList.add("shake");
   setTimeout(() => app.classList.remove("shake"), 500);
-  navigator.vibrate?.(o.kind === "played" && o.errorMs <= 150 ? [60, 40, 60] : 80);
+  navigator.vibrate?.(o.kind === "played" && o.points >= 900 ? [60, 40, 60] : 80);
 }

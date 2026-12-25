@@ -5,7 +5,7 @@ Juego multijugador en salas. Un jugador recibe un objetivo (ej. **4 segundos**),
 ## Cómo se juega
 1. Alguien **crea una sala** y comparte el código de 4 letras (o el enlace `?sala=ABCD`).
 2. Los demás entran con el código. El anfitrión ajusta las reglas y pulsa **Empezar** (mínimo 2 jugadores).
-3. Cada turno: el jugador toca → cuenta mentalmente → toca. Puntos = `1000 − error/2` (+250 si el error es ≤ 30 ms).
+3. Cada turno: el jugador toca → cuenta mentalmente → toca. Puntos = `1000 × (1 − error / tolerancia)`, donde la tolerancia es el 40 % del objetivo (entre 0.25 s y 3 s): el mismo error pesa más en objetivos cortos. +250 si el error es mínimo (≤ 30 ms o ≤ 1 % del objetivo).
 4. Al final hay podio y ranking.
 
 ### Detalles de juego

@@ -29,8 +29,18 @@ describe("RoomCode", () => {
 describe("AccuracyScoring", () => {
   it("premia la precisión", () => {
     expect(scoring.score(4000, 4000)).toBe(1250);
-    expect(scoring.score(4000, 4200)).toBe(900);
+    expect(scoring.score(4000, 4200)).toBe(875); // tolerancia 1600 ms
     expect(scoring.score(4000, 7000)).toBe(0);
+  });
+
+  it("el mismo error pesa más en objetivos cortos que en largos", () => {
+    const short = scoring.score(240, 440); // 0.2 s de error en 0.24 s
+    const mid = scoring.score(4000, 4200);
+    const long = scoring.score(10000, 10200);
+    expect(short).toBeLessThan(mid);
+    expect(mid).toBeLessThan(long);
+    expect(short).toBe(200);
+    expect(long).toBe(933);
   });
 });
 
@@ -54,7 +64,7 @@ describe("Room", () => {
     const outcome = room.stopTimer("ana", 5100, scoring);
 
     expect(outcome).toMatchObject({ kind: "played", elapsedMs: 4100, errorMs: 100 });
-    expect(room.findPlayer("ana")?.points).toBe(950);
+    expect(room.findPlayer("ana")?.points).toBe(938);
     expect(room.phase).toBe("result");
   });
 
